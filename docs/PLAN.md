@@ -6,12 +6,10 @@ commit. El contrato con BERTA (opciones, marcas de progreso, JSON, ficheros de s
 
 ## Fase 0 — Cambios en BERTA (hecha)
 
-Rama `web-support` de BERTA: `--progress`, `-l --json`, `--cache-dir`, `-k … --rdb-dir … --json` y la resolución del
-screening junto al `.rdb`. Comprobaciones W1–W5 en `berta/tests/verify_fixes.php`.
-
-**Antes de empezar la fase 1**: el submódulo `berta/` debe apuntar a un commit que incluya esos cambios
-(`php berta/main.php -h | grep -- --progress` debe dar una línea). Si no, actualizarlo (ver BERTA-INTERFAZ §1) o
-preguntar al propietario si la rama ya está en GitHub.
+BERTA `ef2694a` (PR #3): `--progress`, `-l --json`, `--cache-dir`, `-k … --rdb-dir … --json`, la resolución del
+screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobaciones W1–W6 en
+`berta/tests/verify_fixes.php`. El submódulo `berta/` ya apunta a ese commit
+(`php berta/main.php -h | grep -- --progress` da una línea, tras `composer install` dentro de `berta/`).
 
 ## Fase 1 — Cola y worker (sin interfaz)
 
@@ -107,7 +105,7 @@ preguntar al propietario si la rama ya está en GitHub.
    `sensores.php` (GET, solo SASSC), `trabajos.php` (GET, POST, DELETE), `descargar.php`.
 2. `descargar.php?id=` → ZIP al vuelo con `ZipArchive` en un temporal y `readfile()` (o el módulo
    `X-Accel-Redirect` de nginx en producción). KMZ en modo *store* (`ZipArchive::CM_STORE`). Nombre:
-   `berta-<id>.zip`. Si el trabajo no marcó `-1`, sin `MONO/`. `&f=<ruta>` → un KMZ suelto: validar que la ruta,
+   `berta-<id>.zip`. Mete todo lo que hay en `salida/` (sin `-1`, BERTA no escribe `MONO/`). `&f=<ruta>` → un KMZ suelto: validar que la ruta,
    ya resuelta, está dentro de `salida/` del trabajo.
 3. Librerías en `public/vendor/<librería>-<versión>/`, copiadas a mano desde sus distribuciones oficiales
    (sin npm en el repo). `public/vendor/README.md` con versión, URL de origen y licencia de cada una:

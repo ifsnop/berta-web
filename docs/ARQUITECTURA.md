@@ -208,7 +208,7 @@ El JavaScript propio va en módulos ES (`public/js/*.js`): `api.js` (fetch), `pr
 
 ## 8. Cambios en BERTA (hechos)
 
-Hechos en la rama `web-support` de BERTA, con una comprobación cada uno en `tests/verify_fixes.php` (W1–W5).
+Hechos en BERTA (PR #3, commit `ef2694a`), con una comprobación cada uno en `tests/verify_fixes.php` (W1–W6).
 Detalle de uso en [BERTA-INTERFAZ.md](BERTA-INTERFAZ.md).
 
 | # | Cambio | Motivo |
@@ -218,11 +218,7 @@ Detalle de uso en [BERTA-INTERFAZ.md](BERTA-INTERFAZ.md).
 | C | `--cache-dir DIR` (monoradar y multiradar, también en los procesos de `-j`), y los 8 primeros caracteres de la firma en el nombre del fichero de caché monoradar. | La caché era `./cache`, relativa al directorio actual, y la multiradar no se podía mover. Dos definiciones de un sensor con el mismo nombre se pisaban la caché. |
 | D | La ruta relativa del screening se busca junto al `.rdb` (también el real, si es un enlace), luego desde el directorio actual y luego por su nombre junto al `.rdb`. | Un `.rdb` vale enlazado o copiado en otro directorio, y BERTA se puede ejecutar desde cualquier sitio. |
 | E | `-k F --rdb-dir DIR [--json]`: valida el screening v2 entero y deja en `DIR` `<nombre>.rdb` y `<nombre>.scr`. | Rechazar un fichero malformado al subirlo, no al calcular. Antes `-k` no validaba los acimuts y escribía el `.rdb` en el directorio actual. |
-
-**Monoradar siempre activa.** En BERTA la monoradar está activada por defecto y `-2` no la desactiva: con
-`-2` siempre se generan también los KMZ de `salida/MONO/`, y el KMZ multiradar lleva una carpeta `monoradar`.
-La casilla `-1` de la interfaz decide, por ahora, si los KMZ de `MONO/` entran en el ZIP de descarga (pendiente
-de decidir, ver §11).
+| F | `-2` sin `-1` no escribe la monoradar: ni `salida/MONO/` ni la carpeta `monoradar` del KMZ multiradar. Sin `-1` ni `-2`, la monoradar sigue siendo lo que hace BERTA por defecto. | Que las casillas `-1` y `-2` de la interfaz signifiquen lo que dicen. Antes `-2` escribía siempre también la monoradar. |
 
 ## 9. Estructura del repositorio
 
@@ -258,5 +254,3 @@ Tareas y criterios de aceptación de cada fase: [PLAN.md](PLAN.md).
 ## 11. Pendiente de decidir
 
 - Ruta real del directorio de SASSC en producción (en desarrollo, `berta/spain.tsk`).
-- Monoradar con `-2` (§8): ¿basta con no incluir `MONO/` en el ZIP cuando no se marca `-1`, o hay que cambiar BERTA
-  para que `-2` sin `-1` no calcule ni escriba la monoradar?

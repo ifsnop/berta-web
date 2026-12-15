@@ -31,4 +31,4 @@ Requiere PHP ≥ 8.3 con las extensiones `zip`, `pcntl` y `posix`.
 
 ## Licencia
 
-Por definir.
+[GPL-3.0](LICENSE), como BERTA.

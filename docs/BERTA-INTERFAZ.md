@@ -2,7 +2,7 @@
 
 berta-web no importa código de BERTA: lo ejecuta como programa (`php berta/main.php …`) con `proc_open` y un
 **array** de argumentos (nunca una cadena para el shell). Este documento es el contrato entre los dos. Las opciones
-de este documento existen desde la rama `web-support` de BERTA (ver §6).
+de este documento existen en BERTA desde el commit `ef2694a` (PR #3, ver §7).
 
 ## 1. Instalación de BERTA dentro del proyecto
 
@@ -92,8 +92,8 @@ php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -j auto 
 |---|---|
 | `-r "s1 s2 …"` | Sensores elegidos, separados por espacios, en **un solo** argumento. |
 | `-s min,max,paso` | Niveles de vuelo. Por defecto `0,400,10` (41 niveles). Un nivel suelto: `-s 100`. |
-| `-1` | Monoradar (BERTA la activa por defecto: un KMZ por sensor y nivel en `salida/MONO/`). |
-| `-2` | Multiradar: un KMZ por nivel en `salida/MULTI/<conjunto>/`. Con un solo sensor no hay multiradar. |
+| `-1` | Monoradar: un KMZ por sensor y nivel en `salida/MONO/`, y una carpeta `monoradar` en cada KMZ multiradar. |
+| `-2` | Multiradar: un KMZ por nivel en `salida/MULTI/<conjunto>/`. Con un solo sensor no hay multiradar. **`-2` sin `-1` no escribe nada de la monoradar** (sus coberturas se calculan igual, porque son la entrada de la multiradar). Sin `-1` ni `-2`, BERTA hace monoradar. berta-web pasa siempre las opciones de forma explícita. |
 | `-c` | Resta el cono de silencio. |
 | `-j auto` | Siempre. BERTA decide cuántos procesos según núcleos y memoria. |
 | `-d` | Instantánea de entrada del trabajo (contiene `radar_data.rbk/`). |
@@ -171,9 +171,9 @@ Consecuencias para berta-web:
 
 ## 7. Versión de BERTA necesaria
 
-Las opciones `--progress`, `--json`, `--cache-dir`, `--rdb-dir` y la resolución del screening junto al `.rdb` están
-en la rama `web-support` de BERTA (comprobaciones W1–W5 de `tests/verify_fixes.php`). El submódulo debe apuntar a un
-commit que las incluya. Comprobación rápida:
+Las opciones `--progress`, `--json`, `--cache-dir`, `--rdb-dir`, la resolución del screening junto al `.rdb` y `-2` sin
+monoradar están en BERTA desde el commit `ef2694a` (PR #3; comprobaciones W1–W6 de `tests/verify_fixes.php`). El
+submódulo ya apunta a ese commit. Comprobación rápida:
 
 ```
 php berta/main.php -h | grep -- --progress
