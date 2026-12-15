@@ -1,0 +1,3 @@
+[submodule "berta"]
+	path = berta
+	url = https://github.com/ifsnop/berta.git
