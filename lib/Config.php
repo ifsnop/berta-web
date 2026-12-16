@@ -16,7 +16,7 @@ final class Config
         'berta'            => 'berta/main.php',
         'sassc'            => 'berta/spain.tsk',
         'data'             => 'data',
-        'php'              => PHP_BINARY,
+        'php'              => null,
         'default_steps'    => '0,400,10',
         'default_grouping' => 'level',
         'retention_days'   => 30,
@@ -64,7 +64,19 @@ final class Config
         foreach (self::PATHS as $key) {
             $values[$key] = self::absolute((string) $values[$key]);
         }
+        if (null === $values['php'] || '' === $values['php']) {
+            $values['php'] = self::defaultPhp(PHP_SAPI);
+        }
         return new self($values);
+    }
+
+    /**
+     * The PHP CLI that runs BERTA. Under the CLI it is this PHP; under PHP-FPM, PHP_BINARY is php-fpm itself, so the
+     * CLI next to it (PHP_BINDIR/php) is used.
+     */
+    public static function defaultPhp(string $sapi): string
+    {
+        return 'cli' === $sapi ? PHP_BINARY : PHP_BINDIR . '/php';
     }
 
     public static function absolute(string $path): string

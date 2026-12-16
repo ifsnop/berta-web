@@ -277,7 +277,7 @@ berta-web/
 ├── tools/                make-basemap.php (builds geo/basemap.geojson from Natural Earth, once)
 ├── systemd/              berta-worker@.service  berta-web-cleanup.{service,timer}
 ├── tests/                run.php, helpers.php, test_*.php (lib/, worker, API, BERTA contract) on a temporary data/
-├── docs/                 ARCHITECTURE.md  PLAN.md  BERTA-INTERFACE.md
+├── docs/                 ARCHITECTURE.md  PLAN.md  BERTA-INTERFACE.md  INSTALL.md
 └── data/                (in .gitignore)
 ```
 

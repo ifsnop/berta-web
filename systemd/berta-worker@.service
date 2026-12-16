@@ -1,0 +1,25 @@
+# berta-web worker: runs the queued BERTA jobs one at a time.
+# Install: cp systemd/berta-worker@.service /etc/systemd/system/ && systemctl enable --now berta-worker@1
+# Adjust User/Group and the paths if berta-web is not in /opt/berta-web or the user is not "berta".
+
+[Unit]
+Description=berta-web worker %i
+After=network.target
+
+[Service]
+Type=simple
+User=berta
+Group=berta
+WorkingDirectory=/opt/berta-web
+ExecStart=/usr/bin/php /opt/berta-web/bin/berta-worker.php
+# SIGTERM reaches the worker, which stops its BERTA (cancelled, "worker stopped") and exits; whatever is left is
+# killed after TimeoutStopSec.
+KillMode=mixed
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+Nice=5
+UMask=0002
+
+[Install]
+WantedBy=multi-user.target

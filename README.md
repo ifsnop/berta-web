@@ -10,14 +10,15 @@ SASSC/PREDICT radar definitions and screenings, and download collections of KMZ 
   back to the SASSC data at any time.
 - No database and no build step: PHP, JavaScript ES modules and files on disk.
 
-**Status**: architecture validated; the BERTA changes it needs are done. The application
-is not implemented yet ([plan](docs/PLAN.md)).
+**Status**: phases 1 (queue and worker) and 2 (interface with the SASSC sensors) are done; projects, screening
+uploads and the cleanup are next ([plan](docs/PLAN.md)).
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Work plan](docs/PLAN.md)
 - [How berta-web uses BERTA](docs/BERTA-INTERFACE.md)
+- [Installation on a server](docs/INSTALL.md)
 
 ## Installation (development)
 
@@ -27,7 +28,15 @@ cd berta-web
 (cd berta && composer install --no-dev)
 ```
 
-Requires PHP ≥ 8.3 with the `zip`, `pcntl` and `posix` extensions.
+Requires PHP ≥ 8.3 with the `zip`, `mbstring`, `zlib`, `pcntl` and `posix` extensions. Then:
+
+```
+cp config.example.php config.php        # set 'sassc'
+php bin/berta-worker.php &
+php -S 127.0.0.1:8080 -t public
+```
+
+For a server (nginx, PHP-FPM, systemd), see [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Licence
 

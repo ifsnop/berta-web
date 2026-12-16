@@ -232,9 +232,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 1. Preview of a KMZ on the map: JSZip + `@tmcw/togeojson` (copied into `vendor/`).
 2. `bin/berta-web-cleanup.php`: deletes finished, failed or cancelled jobs older than `retention_days`, and the
    oldest files in `data/cache/` when it goes over `cache_max_gb`.
-3. `systemd/berta-worker@.service` (web server user, `Restart=always`, `KillMode=mixed`, `TimeoutStopSec=30`) and
+3. `systemd/berta-worker@.service` (done: service user, `Restart=always`, `KillMode=mixed`, `TimeoutStopSec=30`) and
    `systemd/berta-web-cleanup.{service,timer}` (daily).
-4. `docs/INSTALL.md`: nginx + PHP-FPM (`root …/public`, `location /api/` to PHP-FPM, block access to everything
+4. `docs/INSTALL.md` (done; add the cleanup timer when it exists): nginx + PHP-FPM (`root …/public`, `location /api/` to PHP-FPM, block access to everything
    outside `public/`, `client_max_body_size`, `fastcgi_read_timeout` for large downloads), permissions of `data/`
    (writable by the PHP-FPM user and the worker's, which must be the same), and BERTA updates
    (BERTA-INTERFACE §1).

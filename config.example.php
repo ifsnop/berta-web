@@ -9,7 +9,7 @@ return [
     'berta'            => 'berta/main.php',          // BERTA's entry point (git submodule)
     'sassc'            => '/home/dtorres/radar_db',  // read-only SASSC data: .rdb files at depth 1 or 2
     'data'             => 'data',                    // projects/, jobs/, cache/, tmp/
-    'php'              => PHP_BINARY,                // PHP CLI used to run BERTA
+    'php'              => null,                      // PHP CLI that runs BERTA; null = this PHP (PHP_BINDIR/php under PHP-FPM)
     'default_steps'    => '0,400,10',                // flight levels: min,max,step
     'default_grouping' => 'level',                   // single-radar output: 'level' or 'sensor'
     'retention_days'   => 30,                        // finished jobs older than this are deleted

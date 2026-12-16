@@ -37,8 +37,9 @@ php tests/run.php                                 # includes tests/test_berta_co
 - **berta-web never changes BERTA.** What it needs from BERTA is written in `BERTA-WEB-PLAN.md` at the root of the
   BERTA repository, and the agent that works on BERTA carries it out.
 
-PHP requirements (the same for BERTA and berta-web): PHP ≥ 8.3 CLI with `zip` (KMZ), `pcntl` and `posix` (signals
-and JIT), OPcache recommended. BERTA restarts itself with the JIT on (`pcntl_exec`: same PID); `BERTA_JIT=0`
+PHP requirements (the same for BERTA and berta-web): PHP ≥ 8.3 CLI with `zip` (KMZ), `mbstring`, `zlib`, `pcntl`
+and `posix` (signals and JIT), OPcache recommended. Under PHP-FPM, `PHP_BINARY` is php-fpm: berta-web runs BERTA
+with the CLI next to it (`Config::defaultPhp()`). BERTA restarts itself with the JIT on (`pcntl_exec`: same PID); `BERTA_JIT=0`
 avoids it (useful for short calls such as `-l`).
 
 ## 2. Listing sensors: `-l --json`

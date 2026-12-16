@@ -51,4 +51,9 @@ file_put_contents("$dir/out/MULTI/s/100.kmz", '12345');
 file_put_contents("$dir/out/MULTI/s/sensores.txt", 'x');
 eq([['path' => 'MULTI/s/100.kmz', 'size' => 5]], Files::listFiles("$dir/out", 'kmz'), 'listFiles finds the KMZ');
 
+// The PHP that runs BERTA: never php-fpm.
+eq(PHP_BINARY, BertaWeb\Config::defaultPhp('cli'), 'CLI: this PHP runs BERTA');
+eq(PHP_BINDIR . '/php', BertaWeb\Config::defaultPhp('fpm-fcgi'), 'PHP-FPM: the CLI next to it runs BERTA');
+eq(PHP_BINARY, BertaWeb\Config::fromArray([])->string('php'), 'default php in the CLI');
+
 finish();
