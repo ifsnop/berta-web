@@ -170,7 +170,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - `tests/test_api.php`: the endpoints on PHP's built-in server, the ZIP in both groupings (KMZ stored), and no
   download outside the job's `output/`.
 
-## Phase 3 — Projects
+## Phase 3 — Projects — done
 
 ### Tasks
 
@@ -192,7 +192,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 5. Delete or reset a project sensor: delete `.rdb` and `.scr`; if it was hiding a SASSC sensor, that one shows
    again.
 6. Full `projects.php` and `sensors.php` API (ARCHITECTURE §6) and interface: project selector, create, rename
-   and delete modals with confirmation, and range editing in the table.
+   and delete modals with confirmation, and range editing in the table (double click; a single click selects).
+   `lib/Rdb.php` changes one line of an `.rdb`.
 7. `SASSC` is a read-only pseudo-project: the API rejects changes to it with 409, and `SASSC` cannot be used as a
    project name.
 
@@ -205,6 +206,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - A new project with no sensors of its own lists exactly the SASSC sensors.
 - A project sensor renamed `barajas-psr` (or uploaded with that name) is listed and calculated. Renaming a project
   `x-psr` sensor over the primary of an `x.rdb` hides that primary, as ARCHITECTURE §4.1 says.
+- `tests/test_projects.php` (61 checks, with calculations) and the project part of `tests/test_api.php` cover these
+  criteria; the interface was driven in a headless browser against `radar_db`.
 
 ## Phase 4 — Uploading v2 screenings
 

@@ -1,12 +1,11 @@
-// Entry point: loads the configuration and the SASSC sensors, and wires the sensor picker, the calculation form and
-// the job list together.
+// Entry point: loads the configuration, the projects and the current project's sensors, and wires the project bar,
+// the sensor picker, the calculation form and the job list together.
 
 import { api, notify } from './api.js';
 import { SensorPicker } from './sensors.js';
 import { CalculationForm } from './calculation.js';
 import { JobList } from './jobs.js';
-
-const project = () => 'SASSC'; // phase 3 adds the project selector
+import { ProjectBar } from './projects.js';
 
 async function start() {
   let config;
@@ -17,14 +16,30 @@ async function start() {
     return;
   }
   const jobs = new JobList(config.poll_ms);
-  const form = new CalculationForm(config, project, () => jobs.refresh());
   const picker = new SensorPicker((names) => form.setSensors(names));
+  const showSensors = async () => {
+    try {
+      await picker.load(await api.sensors(bar.current), bar.current, bar.readonly);
+    } catch (e) {
+      notify(`No se pueden cargar los sensores de ${bar.current}: ${e.message}`);
+      if (e.status === 404) {
+        await bar.load(); // deleted by someone else: back to SASSC
+        await picker.load(await api.sensors(bar.current), bar.current, bar.readonly);
+      }
+    }
+  };
+  const bar = new ProjectBar(showSensors);
+  const form = new CalculationForm(config, () => bar.current, () => jobs.refresh());
   jobs.refresh();
-  try {
-    await picker.load(await api.sensors(project()));
-  } catch (e) {
-    notify(`No se pueden cargar los sensores: ${e.message}`);
-  }
+  await bar.load();
+  await showSensors();
+  // Others may change the project meanwhile: read the sensors again when the page comes back into view.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      bar.load().then(showSensors);
+      jobs.refresh();
+    }
+  });
 }
 
 start();

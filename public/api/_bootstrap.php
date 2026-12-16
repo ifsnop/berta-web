@@ -60,3 +60,15 @@ function param(string $name): string
     }
     return $value;
 }
+
+/** An optional string field of a JSON body. */
+function stringField(array $body, string $name): ?string
+{
+    if (!array_key_exists($name, $body) || null === $body[$name]) {
+        return null;
+    }
+    if (!is_string($body[$name])) {
+        throw new InvalidRequest("$name must be a string");
+    }
+    return $body[$name];
+}

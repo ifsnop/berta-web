@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BertaWeb;
+
+/**
+ * Projects (ARCHITECTURE §4): projects/<name>/project.json and sensors/<base>.rdb + <base>.scr. The SASSC directory
+ * is only ever read. Sensor files are never changed in place: a new file is written and renamed over the old one,
+ * so a job's hard link keeps the content it was queued with.
+ */
+final class Projects
+{
+    public const MAX_RANGE_NM = 500;
+
+    public function __construct(
+        private readonly Paths $paths,
+        private readonly Sensors $sensors,
+    ) {
+    }
+
+    /** @return list<array<string, mixed>> every project, by name */
+    public function all(): array
+    {
+        $projects = [];
+        foreach (scandir($this->paths->projects()) ?: [] as $entry) {
+            if (Names::isValid($entry) && null !== ($meta = $this->meta($entry, false))) {
+                $projects[] = $meta + ['sensor_files' => count(glob($this->paths->project($entry) . '/sensors/*.rdb') ?: [])];
+            }
+        }
+        usort($projects, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
+        return $projects;
+    }
+
+    /** @return array<string, mixed> */
+    public function create(string $name, string $description = ''): array
+    {
+        $this->validateNewName($name);
+        $dir = $this->paths->project($name);
+        if (file_exists($dir)) {
+            throw new InvalidRequest("A project called '$name' already exists", 409);
+        }
+        $tmp = $this->paths->projects() . '/.tmp-' . bin2hex(random_bytes(4));
+        mkdir("$tmp/sensors", 0775, true);
+        $now = self::now();
+        $meta = ['name' => $name, 'description' => self::description($description), 'created' => $now, 'modified' => $now,
+            'sensors' => new \stdClass()];
+        Files::writeJson("$tmp/project.json", $meta);
+        if (!@rename($tmp, $dir)) {
+            Files::deleteTree($tmp);
+            throw new InvalidRequest("A project called '$name' already exists", 409);
+        }
+        return $this->meta($name);
+    }
+
+    /**
+     * Renames a project and/or changes its description. Jobs keep the name the project had when they were queued.
+     *
+     * @return array<string, mixed>
+     */
+    public function update(string $name, ?string $newName, ?string $description): array
+    {
+        $this->requireProject($name);
+        if (null !== $newName && $newName !== $name) {
+            $this->validateNewName($newName);
+            $target = $this->paths->project($newName);
+            if (file_exists($target)) {
+                throw new InvalidRequest("A project called '$newName' already exists", 409);
+            }
+            if (!@rename($this->paths->project($name), $target)) {
+                throw new \RuntimeException("Cannot rename project '$name'");
+            }
+            $name = $newName;
+        }
+        $this->changeMeta($name, function (array $meta) use ($name, $description): array {
+            $meta['name'] = $name;
+            if (null !== $description) {
+                $meta['description'] = self::description($description);
+            }
+            return $meta;
+        });
+        return $this->meta($name);
+    }
+
+    public function delete(string $name): void
+    {
+        $this->requireProject($name);
+        Files::deleteTree($this->paths->project($name));
+    }
+
+    /** Deletes every sensor of the project: it is the same as SASSC again. */
+    public function reset(string $name): void
+    {
+        $this->requireProject($name);
+        $sensors = $this->paths->project($name) . '/sensors';
+        foreach (scandir($sensors) ?: [] as $entry) {
+            if ('.' !== $entry && '..' !== $entry) {
+                Files::deleteTree("$sensors/$entry");
+            }
+        }
+        $this->changeMeta($name, function (array $meta): array {
+            $meta['sensors'] = [];
+            return $meta;
+        });
+    }
+
+    /**
+     * Changes a sensor's range. A SASSC sensor is first copied into the project (its .rdb and its screening); then
+     * only the range line changes: primaryMaximumRange for x-psr, secondaryMaximumRange for the rest.
+     */
+    public function setRange(string $project, string $sensor, float $rangeNm): void
+    {
+        $this->requireProject($project);
+        if (!($rangeNm > 0 && $rangeNm <= self::MAX_RANGE_NM)) {
+            throw new InvalidRequest('The range must be more than 0 and at most ' . self::MAX_RANGE_NM . ' NM');
+        }
+        $data = $this->sensor($project, $sensor);
+        $base = (string) $data['base'];
+        $dir = $this->paths->project($project) . '/sensors';
+        $key = $data['psr'] ? Rdb::PRIMARY_RANGE : Rdb::SECONDARY_RANGE;
+
+        if ('sassc' === $data['origin']) {
+            if (!$data['screening_existe']) {
+                throw new InvalidRequest("Sensor '$sensor' has no screening");
+            }
+            $content = $this->read((string) $data['rdb']);
+            $content = Rdb::set($content, Rdb::SCREENING, "$base.scr");
+            $content = Rdb::set($content, $key, Rdb::formatRange($rangeNm));
+            $sassc = $this->sensors->sassc();
+            $original = [];
+            foreach ($sassc as $name => $s) {
+                if ($s['base'] === $base) {
+                    $original[$name] = $s['alcance_nm'];
+                }
+            }
+            // Screening first: the .rdb that names it only appears once it is there.
+            $this->copyAtomic((string) $data['screening'], "$dir/$base.scr");
+            Files::writeAtomic("$dir/$base.rdb", $content);
+            $this->changeMeta($project, function (array $meta) use ($base, $original): array {
+                $meta['sensors'][$base] = ['origin' => 'sassc', 'original_range_nm' => $original, 'copied' => self::now()];
+                return $meta;
+            });
+            return;
+        }
+        $path = "$dir/$base.rdb";
+        Files::writeAtomic($path, Rdb::set($this->read($path), $key, Rdb::formatRange($rangeNm)));
+        $this->changeMeta($project, static fn (array $meta): array => $meta);
+    }
+
+    /**
+     * Renames a project sensor's .rdb (and its screening): an .rdb with a primary renames both its sensors, x and x-psr.
+     */
+    public function renameSensor(string $project, string $sensor, string $newBase): void
+    {
+        $this->requireProject($project);
+        Names::validate($newBase, 'sensor name');
+        $data = $this->sensor($project, $sensor);
+        if ('sassc' === $data['origin']) {
+            throw new InvalidRequest("'$sensor' is a SASSC sensor: only the project's own sensors can be renamed", 409);
+        }
+        $base = (string) $data['base'];
+        if ($newBase === $base) {
+            return;
+        }
+        $dir = $this->paths->project($project) . '/sensors';
+        if (file_exists("$dir/$newBase.rdb") || file_exists("$dir/$newBase.scr")) {
+            throw new InvalidRequest("The project already has a sensor called '$newBase'", 409);
+        }
+        $content = Rdb::set($this->read("$dir/$base.rdb"), Rdb::SCREENING, "$newBase.scr");
+        if (!@link("$dir/$base.scr", "$dir/$newBase.scr")) {
+            throw new \RuntimeException("Cannot rename the screening of '$base'");
+        }
+        Files::writeAtomic("$dir/$newBase.rdb", $content);
+        @unlink("$dir/$base.rdb");
+        @unlink("$dir/$base.scr");
+        $this->changeMeta($project, function (array $meta) use ($base, $newBase): array {
+            if (isset($meta['sensors'][$base])) {
+                $entry = $meta['sensors'][$base];
+                if (isset($entry['original_range_nm'])) {
+                    // The names of the original SASSC sensors stay as they were, for reference.
+                    $entry['renamed_from'] = $base;
+                }
+                unset($meta['sensors'][$base]);
+                $meta['sensors'][$newBase] = $entry;
+            }
+            return $meta;
+        });
+    }
+
+    /** Deletes a project sensor (its .rdb and screening). A SASSC sensor it hid shows again. */
+    public function deleteSensor(string $project, string $sensor): void
+    {
+        $this->requireProject($project);
+        $data = $this->sensor($project, $sensor);
+        if ('sassc' === $data['origin']) {
+            throw new InvalidRequest("'$sensor' is a SASSC sensor: there is nothing to reset", 409);
+        }
+        $base = (string) $data['base'];
+        $dir = $this->paths->project($project) . '/sensors';
+        @unlink("$dir/$base.rdb");
+        @unlink("$dir/$base.scr");
+        $this->changeMeta($project, function (array $meta) use ($base): array {
+            unset($meta['sensors'][$base]);
+            return $meta;
+        });
+    }
+
+    /** @return array<string, mixed>|null */
+    public function meta(string $name, bool $required = true): ?array
+    {
+        $meta = Files::readJson($this->paths->project($name) . '/project.json');
+        if (null === $meta && $required) {
+            throw new InvalidRequest("Project not found: '$name'", 404);
+        }
+        if (null !== $meta) {
+            unset($meta['sensors']);
+            $meta['name'] = $name;
+        }
+        return $meta;
+    }
+
+    private function requireProject(string $name): void
+    {
+        if (Sensors::SASSC === $name) {
+            throw new InvalidRequest('SASSC is read-only: create a project to change sensors', 409);
+        }
+        $this->meta(Names::validate($name, 'project'));
+    }
+
+    private function validateNewName(string $name): void
+    {
+        Names::validate($name, 'project name');
+        if ('sassc' === strtolower($name)) {
+            throw new InvalidRequest("'$name' is reserved for the SASSC data", 409);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function sensor(string $project, string $sensor): array
+    {
+        $all = $this->sensors->forProject($project);
+        if (!isset($all[$sensor])) {
+            throw new InvalidRequest("Unknown sensor in project '$project': '$sensor'", 404);
+        }
+        return $all[$sensor];
+    }
+
+    /** @param callable(array<string, mixed>): array<string, mixed> $change */
+    private function changeMeta(string $name, callable $change): void
+    {
+        $path = $this->paths->project($name) . '/project.json';
+        $meta = Files::readJson($path) ?? [];
+        $meta['sensors'] = (array) ($meta['sensors'] ?? []);
+        $meta = $change($meta);
+        $meta['modified'] = self::now();
+        $meta['sensors'] = (object) $meta['sensors'];
+        Files::writeJson($path, $meta);
+    }
+
+    private function read(string $path): string
+    {
+        $content = @file_get_contents($path);
+        if (false === $content) {
+            throw new \RuntimeException("Cannot read $path");
+        }
+        return $content;
+    }
+
+    private function copyAtomic(string $from, string $to): void
+    {
+        $tmp = dirname($to) . '/.' . basename($to) . '.tmp-' . bin2hex(random_bytes(4));
+        if (!@copy($from, $tmp) || !@rename($tmp, $to)) {
+            @unlink($tmp);
+            throw new \RuntimeException("Cannot copy $from");
+        }
+    }
+
+    private static function description(string $text): string
+    {
+        return mb_substr(trim($text), 0, 500);
+    }
+
+    private static function now(): string
+    {
+        return gmdate('Y-m-d\TH:i:s\Z');
+    }
+}

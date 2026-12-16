@@ -183,25 +183,30 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | Method and path | Use |
 |---|---|
 | `GET  api/config.php` | Settings the interface needs: default steps and grouping, polling interval, maximum level. |
-| `GET  api/projects.php` | List of projects (plus `SASSC`). |
+| `GET  api/projects.php` | List of projects: `SASSC` first (`readonly: true`), then the projects by name. |
 | `POST api/projects.php` | Create `{name, description}`. |
 | `PATCH api/projects.php?p=` | Rename / change the description. |
 | `DELETE api/projects.php?p=` | Delete. |
 | `POST api/projects.php?p=&action=reset` | Back to SASSC. |
 | `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, range, origin, whether it hides a SASSC sensor, whether its screening exists. |
-| `PATCH api/sensors.php?p=&s=` | Change the range or rename. |
-| `DELETE api/sensors.php?p=&s=` | Delete or reset. |
+| `PATCH api/sensors.php?p=&s=` | `{range_nm}` changes the range (a SASSC sensor is copied into the project first); `{name}` renames a project sensor's `.rdb`. Answers with the new sensor list. |
+| `DELETE api/sensors.php?p=&s=` | Delete a project sensor (a SASSC one it hid shows again). Answers with the new sensor list. |
 | `POST api/sensors.php?p=` (multipart) | Upload a v2 screening. |
 | `GET  api/jobs.php` | List and state of the jobs. |
 | `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, grouping}`. |
 | `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |
 | `GET  api/download.php?id=[&f=]` | ZIP of the job or a single KMZ. |
 
+Changes to `SASSC` (and the project name `sassc`, in any case) are rejected with 409; a name already taken, 409; an
+unknown project or sensor, 404.
+
 The sensor list comes from two runs of `berta/main.php -l --json`: one on SASSC and one on
 `projects/<p>/sensors/`. The API merges them (the project's wins) and marks the origin and whether it hides a
 SASSC sensor. That way it reads the `.rdb` files with the same code as the calculation. **There is no cache**: the
 list is read from disk on every request (150 real sensors take 0.07 s), so it always matches the files. A
-project with no sensors of its own lists as `[]` (change G).
+project with no sensors of its own lists as `[]` (change G). A project `.rdb` hides every SASSC sensor of the SASSC
+`.rdb` with the same file name and any SASSC sensor with the same name; between two project `.rdb`, `x-psr.rdb` wins
+over the primary of `x.rdb` (as in BERTA, change J).
 
 ## 7. Interface
 
@@ -210,7 +215,9 @@ A single page (`public/index.html`) with four areas:
 1. **Project**: selector with create, rename, delete and reset.
 2. **Sensors**: table (filter, sort, multiple selection) and map with each sensor's position and range circle.
    Sensors can also be selected from the map. From here the range is changed, sensors are renamed or reset, and
-   screenings are uploaded. Project sensors are told apart from SASSC ones.
+   screenings are uploaded. Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado,
+   subido). The range is edited in the table with a double click (a single click selects the row); renaming and
+   deleting are buttons on the project's own sensors. Changes are confirmed in Bootstrap modals.
 3. **New calculation**: steps (min, max, step; default 0, 400, 10), multi-radar (`-2`), single-radar (`-1`) and
    cone of silence (`-c`) check boxes, and the grouping of the single-radar output (by level or by sensor; only
    enabled with `-1`). The Calculate button queues the job.
@@ -227,7 +234,8 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 | JSZip + @tmcw/togeojson | (Phase 5) preview of a KMZ on the map. |
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),
-`projects.js`, `sensors.js`, `calculation.js`, `jobs.js`. Bootstrap, Tabulator and Leaflet are loaded as classic
+`projects.js`, `sensors.js`, `calculation.js`, `jobs.js`, `dialog.js` (modals). The chosen project is kept in
+`localStorage`; the project and sensor lists are read again when the page comes back into view. Bootstrap, Tabulator and Leaflet are loaded as classic
 scripts (globals).
 
 ## 8. Changes in BERTA
@@ -272,6 +280,7 @@ berta-web/
 │   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php
 ├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php
 │                         Berta.php (calls to main.php)  Sensors.php  Queue.php  Worker.php  Projects.php
+│                         Rdb.php (reads and changes one line of an .rdb)
 │                         InvalidRequest.php (4xx)  BertaError.php
 ├── bin/                  berta-worker.php [--until-empty]  berta-web-cleanup.php  enqueue.php (command line)
 ├── tools/                make-basemap.php (builds geo/basemap.geojson from Natural Earth, once)

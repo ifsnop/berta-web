@@ -6,8 +6,32 @@
   background: #dbe9f4; /* sea: there are no map tiles, only the offline land outline */
 }
 
+@media (max-width: 1399.98px) { /* the map goes under the table */
+  #map {
+    height: 380px;
+  }
+}
+
+/* Tighter than the Bootstrap theme, so the sensor table fits next to the map. */
+#sensor-table .tabulator-cell,
+#sensor-table .tabulator-col-content {
+  padding: 0.4rem 0.45rem;
+}
+
 .tabulator-row.sensor-unavailable {
   color: var(--bs-secondary-color);
+}
+
+.tabulator-cell.cell-editable {
+  cursor: text;
+  text-decoration: underline dotted var(--bs-secondary-color);
+  text-underline-offset: 3px;
+}
+
+.sensor-actions .btn {
+  --bs-btn-padding-y: 0;
+  --bs-btn-padding-x: 0.35rem;
+  --bs-btn-font-size: 0.8rem;
 }
 
 .job-progress {

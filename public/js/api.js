@@ -31,12 +31,22 @@ async function request(method, path, body) {
   return data;
 }
 
+const sensorPath = (project, sensor) => `sensors.php?p=${encodeURIComponent(project)}&s=${encodeURIComponent(sensor)}`;
+
 export const api = {
   config: () => request('GET', 'config.php'),
   sensors: (project) => request('GET', `sensors.php?p=${encodeURIComponent(project)}`),
   jobs: () => request('GET', 'jobs.php'),
   enqueue: (job) => request('POST', 'jobs.php', job),
   removeJob: (id) => request('DELETE', `jobs.php?id=${encodeURIComponent(id)}`),
+  projects: () => request('GET', 'projects.php'),
+  createProject: (name, description) => request('POST', 'projects.php', { name, description }),
+  updateProject: (project, name, description) => request('PATCH', `projects.php?p=${encodeURIComponent(project)}`, { name, description }),
+  resetProject: (project) => request('POST', `projects.php?p=${encodeURIComponent(project)}&action=reset`),
+  deleteProject: (project) => request('DELETE', `projects.php?p=${encodeURIComponent(project)}`),
+  setRange: (project, sensor, rangeNm) => request('PATCH', sensorPath(project, sensor), { range_nm: rangeNm }),
+  renameSensor: (project, sensor, name) => request('PATCH', sensorPath(project, sensor), { name }),
+  deleteSensor: (project, sensor) => request('DELETE', sensorPath(project, sensor)),
   zipUrl: (id) => `api/download.php?id=${encodeURIComponent(id)}`,
   fileUrl: (id, path) => `api/download.php?id=${encodeURIComponent(id)}&f=${encodeURIComponent(path)}`,
 };

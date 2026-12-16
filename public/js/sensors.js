@@ -1,7 +1,9 @@
 // Sensor table (Tabulator) and map (Leaflet). The table's selection is the single source of truth: the map shows
-// it and changes it through the table.
+// it and changes it through the table. In a project (not SASSC) the range is edited in the table (double click:
+// a single click selects the row) and the project's own sensors can be renamed or deleted.
 
-import { formatNumber } from './api.js';
+import { api, notify, formatNumber } from './api.js';
+import { dialog, NAME_PATTERN, NAME_HELP } from './dialog.js';
 
 const NM = 1852; // metres
 
@@ -11,6 +13,8 @@ export class SensorPicker {
    */
   constructor(onChange) {
     this.onChange = onChange;
+    this.project = 'SASSC';
+    this.readonly = true;
     this.sensors = new Map();
     this.markers = new Map(); // position key → circle marker
     this.ready = this.#createTable();
@@ -19,14 +23,22 @@ export class SensorPicker {
     document.getElementById('sensor-clear').addEventListener('click', () => this.table.deselectRow());
   }
 
-  /** Shows a new list of sensors (from api/sensors.php). The selection keeps the names that still exist. */
-  async load(sensors) {
+  /** Shows a project's sensors (from api/sensors.php). The selection keeps the names that still exist. */
+  async load(sensors, project = this.project, readonly = this.readonly) {
     await this.ready;
+    const changed = project !== this.project;
+    this.project = project;
+    if (readonly !== this.readonly) {
+      this.readonly = readonly;
+      this.table.getColumn('actions')[readonly ? 'hide' : 'show']();
+      this.table.redraw(true); // fitColumns does not lay the columns out again by itself
+    }
     const previous = new Set(this.selected());
     this.sensors = new Map(sensors.map((s) => [s.name, s]));
     await this.table.replaceData(sensors);
     this.table.selectRow(sensors.filter((s) => previous.has(s.name) && s.screening_ok).map((s) => s.name));
-    this.#drawMarkers();
+    this.#drawMarkers(changed || !this.drawn);
+    this.drawn = true;
     this.#refresh();
   }
 
@@ -43,6 +55,7 @@ export class SensorPicker {
         height: '520px',
         placeholder: 'No hay sensores',
         selectableRows: true,
+        editTriggerEvent: 'dblclick',
         selectableRowsCheck: (row) => row.getData().screening_ok,
         initialSort: [{ column: 'name', dir: 'asc' }],
         rowFormatter: (row) => {
@@ -52,21 +65,47 @@ export class SensorPicker {
         },
         columns: [
           { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 44 },
-          { title: 'Nombre', field: 'name', minWidth: 130, widthGrow: 2 },
-          { title: 'Tipo', field: 'type', minWidth: 90 },
-          { title: 'NM', field: 'range_nm', hozAlign: 'right', width: 84, headerTooltip: 'Alcance en millas náuticas',
-            formatter: (cell) => formatNumber(cell.getValue()) },
-          { title: 'Cono', field: 'cone_deg', hozAlign: 'right', width: 92, headerTooltip: 'Cono de silencio (grados)',
+          { title: 'Nombre', field: 'name', minWidth: 120, widthGrow: 2 },
+          { title: 'Tipo', field: 'type', minWidth: 80 },
+          { title: 'NM', field: 'range_nm', hozAlign: 'right', width: 76,
+            headerTooltip: 'Alcance en millas náuticas. En un proyecto, doble clic para cambiarlo.',
+            editor: 'number', editorParams: { min: 1, max: 500, step: 1, selectContents: true },
+            editable: (cell) => this.#canEditRange(cell.getRow().getData()),
+            tooltip: (e, cell) => this.#rangeTooltip(cell.getRow().getData()),
+            formatter: (cell) => {
+              const s = cell.getRow().getData();
+              if (this.#canEditRange(s)) {
+                cell.getElement().classList.add('cell-editable');
+              } else {
+                cell.getElement().classList.remove('cell-editable');
+              }
+              const text = formatNumber(cell.getValue());
+              return s.original_range_nm !== null && s.original_range_nm !== undefined && s.original_range_nm !== s.range_nm
+                ? `<strong>${text}</strong>` : text;
+            } },
+          { title: 'Cono', field: 'cone_deg', hozAlign: 'right', width: 66, headerSort: false, headerTooltip: 'Cono de silencio (grados)',
             formatter: (cell) => `${formatNumber(cell.getValue())}°` },
-          { title: 'Scr.', field: 'screening_ok', width: 84, headerTooltip: 'Versión del screening',
+          { title: 'Scr.', field: 'screening_ok', width: 58, headerSort: false, headerTooltip: 'Versión del screening',
             formatter: (cell) => {
               const s = cell.getRow().getData();
               return s.screening_ok ? `v${Number(s.screening_version)}` : '<span class="badge text-bg-secondary" title="Sin screening: no se puede calcular">no</span>';
             } },
+          { title: 'Origen', field: 'origin', width: 116, headerTooltip: 'De dónde sale el sensor en este proyecto',
+            formatter: (cell) => originBadge(cell.getRow().getData()) },
+          { field: 'actions', title: '', width: 72, headerSort: false, cssClass: 'sensor-actions', visible: false,
+            formatter: (cell) => this.#actionButtons(cell.getRow().getData()) },
         ],
       });
+      // A click on an editable range starts a double click to edit it, not a row selection: stop it before it
+      // reaches the table (capture phase on the container).
+      document.getElementById('sensor-table').parentElement.addEventListener('click', (e) => {
+        if (e.target.closest('.tabulator-cell.cell-editable')) {
+          e.stopPropagation();
+        }
+      }, true);
       this.table.on('tableBuilt', resolve);
       this.table.on('rowSelectionChanged', () => this.#refresh());
+      this.table.on('cellEdited', (cell) => this.#rangeEdited(cell));
     });
   }
 
@@ -90,7 +129,113 @@ export class SensorPicker {
       .catch(() => { /* the map still works without the outline */ });
   }
 
-  #drawMarkers() {
+  #canEditRange(s) {
+    return !this.readonly && (s.origin !== 'sassc' || s.screening_ok);
+  }
+
+  #rangeTooltip(s) {
+    const parts = [];
+    if (s.original_range_nm !== null && s.original_range_nm !== undefined) {
+      parts.push(`Alcance en SASSC: ${formatNumber(s.original_range_nm)} NM`);
+    }
+    if (this.#canEditRange(s)) {
+      parts.push('Doble clic para cambiarlo');
+    } else if (this.readonly) {
+      parts.push('Crea un proyecto para cambiar alcances');
+    }
+    return parts.join('. ');
+  }
+
+  async #rangeEdited(cell) {
+    const s = cell.getRow().getData();
+    const value = Number(cell.getValue());
+    if (!(value > 0 && value <= 500)) {
+      notify('El alcance debe ser mayor que 0 y como mucho 500 NM.');
+      cell.restoreOldValue();
+      return;
+    }
+    if (value === Number(cell.getOldValue())) {
+      return;
+    }
+    try {
+      const list = await api.setRange(this.project, s.name, value);
+      await this.load(list);
+      notify(`Alcance de ${s.name}: ${formatNumber(value)} NM`, 'success');
+    } catch (e) {
+      notify(e.message);
+      cell.restoreOldValue();
+    }
+  }
+
+  #actionButtons(s) {
+    if (this.readonly || s.origin === 'sassc') {
+      return '';
+    }
+    const box = document.createElement('div');
+    box.className = 'd-flex gap-1';
+    const button = (text, label, kind, action) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `btn btn-outline-${kind}`;
+      b.textContent = text;
+      b.title = label;
+      b.setAttribute('aria-label', `${label}: ${s.name}`);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation(); // not a row selection
+        action();
+      });
+      box.append(b);
+    };
+    button('✎', 'Renombrar', 'secondary', () => this.#rename(s));
+    button(s.hides ? '↺' : '✕', s.hides ? 'Volver al de SASSC' : 'Borrar', 'danger', () => this.#remove(s));
+    return box;
+  }
+
+  async #rename(s) {
+    const both = s.name === s.base && this.sensors.has(`${s.base}-psr`) && this.sensors.get(`${s.base}-psr`).base === s.base;
+    const answer = await dialog({
+      title: `Renombrar ${s.name}`,
+      message: (s.base !== s.name || both
+        ? `El fichero ${s.base}.rdb define también el primario: se renombran los dos (nombre y nombre-psr). `
+        : '')
+        + (s.hides ? `Al renombrarlo vuelve a verse el ${s.hides} de SASSC.` : ''),
+      fields: [{ name: 'name', label: 'Nuevo nombre', value: s.base, help: NAME_HELP, required: true }],
+      confirm: 'Renombrar',
+      validate: (v) => (NAME_PATTERN.test(v.name) ? null : `Nombre no válido. ${NAME_HELP}`),
+    });
+    if (answer && answer.name !== s.base) {
+      try {
+        // The selection follows the rename: x → new, x-psr → new-psr, for the sensors of that .rdb.
+        const moved = this.selected().filter((n) => this.sensors.get(n)?.base === s.base);
+        const list = await api.renameSensor(this.project, s.name, answer.name);
+        await this.load(list);
+        this.table.deselectRow(moved.filter((n) => this.sensors.get(n)?.origin === 'sassc'));
+        this.table.selectRow(moved.map((n) => answer.name + n.slice(s.base.length)).filter((n) => this.sensors.has(n)));
+      } catch (e) {
+        notify(e.message);
+      }
+    }
+  }
+
+  async #remove(s) {
+    const ok = await dialog({
+      title: s.hides ? `Volver al ${s.name} de SASSC` : `Borrar ${s.name}`,
+      message: s.hides
+        ? `Se borra la copia del proyecto (${s.base}.rdb y su screening) y vuelve a usarse el ${s.hides} de SASSC con su alcance original.`
+        : `Se borra el sensor del proyecto (${s.base}.rdb y su screening).`,
+      confirm: s.hides ? 'Volver a SASSC' : 'Borrar',
+      danger: true,
+    });
+    if (ok) {
+      try {
+        await this.load(await api.deleteSensor(this.project, s.name));
+      } catch (e) {
+        notify(e.message);
+      }
+    }
+  }
+
+  #drawMarkers(fit) {
     this.markerLayer.clearLayers();
     this.markers.clear();
     // Sensors at the same position (x and x-psr, several definitions of one site) share a marker.
@@ -111,7 +256,7 @@ export class SensorPicker {
       marker.addTo(this.markerLayer);
     }
     const all = [...this.sensors.values()];
-    if (all.length) {
+    if (fit && all.length) {
       this.map.fitBounds(L.latLngBounds(all.map((s) => [s.lat, s.lon])).pad(0.15));
     }
   }
@@ -163,4 +308,14 @@ export class SensorPicker {
     }
     this.onChange([...selected].sort());
   }
+}
+
+function originBadge(s) {
+  if (s.origin === 'sassc-modified') {
+    return '<span class="badge text-bg-warning" title="Copia de SASSC con el alcance cambiado">modificado</span>';
+  }
+  if (s.origin === 'uploaded') {
+    return `<span class="badge text-bg-info" title="${s.hides ? 'Screening subido; sustituye al de SASSC' : 'Screening subido'}">subido</span>`;
+  }
+  return '<span class="badge text-bg-light border">SASSC</span>';
 }

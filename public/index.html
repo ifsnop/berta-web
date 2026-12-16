@@ -14,7 +14,14 @@
   <nav class="navbar bg-body-tertiary border-bottom mb-3">
     <div class="container-fluid">
       <span class="navbar-brand mb-0 h1">BERTA <small class="text-body-secondary fs-6">coberturas radar</small></span>
-      <span class="text-body-secondary small" id="project-label">Proyecto: SASSC</span>
+      <div class="d-flex align-items-center gap-2 flex-wrap" role="group" aria-label="Proyecto">
+        <label class="small text-body-secondary" for="project-select">Proyecto</label>
+        <select class="form-select form-select-sm w-auto" id="project-select"></select>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="project-new">Nuevo</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="project-rename" disabled>Renombrar</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="project-reset" disabled>Restablecer</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" id="project-delete" disabled>Borrar</button>
+      </div>
     </div>
   </nav>
 
@@ -30,11 +37,12 @@
             <input type="search" class="form-control form-control-sm w-auto" id="sensor-filter"
                    placeholder="Filtrar por nombre o tipo" aria-label="Filtrar sensores">
             <button type="button" class="btn btn-sm btn-outline-secondary" id="sensor-clear">Quitar selección</button>
+            <div class="w-100 small text-body-secondary" id="project-info"></div>
           </div>
           <div class="card-body">
             <div class="row g-3">
-              <div class="col-lg-7"><div id="sensor-table"></div></div>
-              <div class="col-lg-5"><div id="map" role="region" aria-label="Mapa de sensores"></div></div>
+              <div class="col-xxl-8"><div id="sensor-table"></div></div>
+              <div class="col-xxl-4"><div id="map" role="region" aria-label="Mapa de sensores"></div></div>
             </div>
           </div>
         </div>

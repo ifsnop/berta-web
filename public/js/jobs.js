@@ -54,6 +54,7 @@ export class JobList {
     head.append(
       el('span', `badge text-bg-${state.badge}`, state.label),
       el('strong', '', sensorsText(job.sensors)),
+      el('span', 'badge text-bg-light border', job.project),
       el('span', 'text-body-secondary small', `${stepsText(job.steps)} · ${optionsText(job)}`),
       el('span', 'ms-auto text-body-secondary small', dateFormat.format(new Date(job.created))),
     );

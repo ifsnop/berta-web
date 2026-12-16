@@ -112,4 +112,39 @@ eq(400, http('GET', 'api/download.php?id=' . rawurlencode('../../x'))[0], 'bad j
 check(200 === $code && ($answer['deleted'] ?? null) === $level['id'], 'finished job deleted');
 eq(404, http('DELETE', "api/jobs.php?id={$level['id']}")[0], 'deleted job is gone');
 
+// Projects and project sensors.
+[$code, $list] = http('GET', 'api/projects.php');
+eq([['name' => 'SASSC', 'description' => 'Datos de SASSC (solo lectura)', 'readonly' => true]], $list, 'only SASSC at first');
+[$code, $created] = http('POST', 'api/projects.php', '{"name":"demo","description":"Prueba"}');
+check(201 === $code && 'demo' === $created['name'], 'project created: 201');
+eq(409, http('POST', 'api/projects.php', '{"name":"demo"}')[0], 'duplicate project: 409');
+eq(409, http('POST', 'api/projects.php', '{"name":"sassc"}')[0], 'project called sassc: 409');
+eq(400, http('POST', 'api/projects.php', '{"name":"../x"}')[0], 'invalid project name: 400');
+eq(400, http('POST', 'api/projects.php', '{"name":5}')[0], 'name not a string: 400');
+eq(409, http('PATCH', 'api/sensors.php?p=SASSC&s=barajas', '{"range_nm":100}')[0], 'SASSC sensors read-only: 409');
+eq(409, http('DELETE', 'api/projects.php?p=SASSC')[0], 'SASSC cannot be deleted: 409');
+eq(404, http('PATCH', 'api/sensors.php?p=demo&s=noexiste', '{"range_nm":100}')[0], 'unknown sensor: 404');
+eq(400, http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"range_nm":"100"}')[0], 'range not a number: 400');
+eq(400, http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"range_nm":600}')[0], 'range over 500: 400');
+[$code, $list] = http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"range_nm":90}');
+$b = array_column($list, null, 'name')['barajas'];
+check(200 === $code && 90 == $b['range_nm'] && 'sassc-modified' === $b['origin'] && 'barajas' === $b['hides'], 'range changed through the API');
+check(null !== $b['original_range_nm'], 'original range in the list');
+eq(409, http('PATCH', 'api/sensors.php?p=demo&s=alcolea', '{"name":"otro"}')[0], 'SASSC sensor cannot be renamed: 409');
+[$code, $list] = http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"name":"barajas2"}');
+$names = array_column($list, 'name');
+check(in_array('barajas2', $names, true) && in_array('barajas', $names, true), 'renamed; SASSC barajas shows again');
+[$code, $list] = http('DELETE', 'api/sensors.php?p=demo&s=barajas2');
+check(200 === $code && !in_array('barajas2', array_column($list, 'name'), true), 'project sensor deleted');
+http('PATCH', 'api/sensors.php?p=demo&s=erillas', '{"range_nm":50}');
+[$code] = http('POST', 'api/projects.php?p=demo&action=reset');
+eq(200, $code, 'project reset');
+eq(array_column(http('GET', 'api/sensors.php?p=SASSC')[1], 'name'), array_column(http('GET', 'api/sensors.php?p=demo')[1], 'name'),
+    'reset project lists the SASSC sensors');
+[$code, $renamed] = http('PATCH', 'api/projects.php?p=demo', '{"name":"demo2","description":"Otra"}');
+check(200 === $code && 'demo2' === $renamed['name'] && 'Otra' === $renamed['description'], 'project renamed');
+eq(['SASSC', 'demo2'], array_column(http('GET', 'api/projects.php')[1], 'name'), 'project list');
+eq(200, http('DELETE', 'api/projects.php?p=demo2')[0], 'project deleted');
+eq(404, http('GET', 'api/sensors.php?p=demo2')[0], 'deleted project: 404');
+
 finish();

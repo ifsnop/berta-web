@@ -1,0 +1,116 @@
+// Bootstrap modals that return a promise: confirmation, or one text field.
+
+let modal = null;
+
+function build() {
+  const root = document.createElement('div');
+  root.className = 'modal fade';
+  root.tabIndex = -1;
+  root.setAttribute('aria-hidden', 'true');
+  root.innerHTML = `
+    <div class="modal-dialog">
+      <form class="modal-content" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title h5"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn"></button>
+        </div>
+      </form>
+    </div>`;
+  document.body.append(root);
+  return { root, instance: new bootstrap.Modal(root) };
+}
+
+/**
+ * Shows a modal and resolves with the answer: true for a confirmation, the field values for a form, null if closed.
+ *
+ * @param {object} options
+ * @param {string} options.title
+ * @param {string} [options.message] plain text above the fields
+ * @param {{name: string, label: string, value?: string, help?: string, pattern?: string, required?: boolean}[]} [options.fields]
+ * @param {string} options.confirm text of the main button
+ * @param {boolean} [options.danger] red main button
+ * @param {function(object): (string|null)} [options.validate] returns a problem to show, or null
+ */
+export function dialog({ title, message = '', fields = [], confirm, danger = false, validate = () => null }) {
+  modal = modal || build();
+  const { root, instance } = modal;
+  const form = root.querySelector('form');
+  const body = root.querySelector('.modal-body');
+  const submit = root.querySelector('[type=submit]');
+  root.querySelector('.modal-title').textContent = title;
+  submit.textContent = confirm;
+  submit.className = `btn btn-${danger ? 'danger' : 'primary'}`;
+  body.replaceChildren();
+  if (message) {
+    const p = document.createElement('p');
+    p.className = fields.length ? 'mb-3' : 'mb-0';
+    p.textContent = message;
+    body.append(p);
+  }
+  const inputs = {};
+  for (const f of fields) {
+    const id = `dialog-${f.name}`;
+    const group = document.createElement('div');
+    group.className = 'mb-3';
+    const label = document.createElement('label');
+    label.className = 'form-label';
+    label.htmlFor = id;
+    label.textContent = f.label;
+    const input = document.createElement('input');
+    input.className = 'form-control';
+    input.id = id;
+    input.value = f.value || '';
+    input.autocomplete = 'off';
+    if (f.required) {
+      input.required = true;
+    }
+    group.append(label, input);
+    if (f.help) {
+      const help = document.createElement('div');
+      help.className = 'form-text';
+      help.textContent = f.help;
+      group.append(help);
+    }
+    body.append(group);
+    inputs[f.name] = input;
+  }
+  const problem = document.createElement('div');
+  problem.className = 'text-danger small';
+  problem.setAttribute('aria-live', 'polite');
+  body.append(problem);
+
+  const values = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]));
+  return new Promise((resolve) => {
+    let answer = null;
+    const onSubmit = (e) => {
+      e.preventDefault();
+      const text = validate(values());
+      problem.textContent = text || '';
+      if (text) {
+        return;
+      }
+      answer = fields.length ? values() : true;
+      instance.hide();
+    };
+    const onShown = () => (fields.length ? inputs[fields[0].name].select() : submit.focus());
+    const onHidden = () => {
+      form.removeEventListener('submit', onSubmit);
+      root.removeEventListener('shown.bs.modal', onShown);
+      root.removeEventListener('hidden.bs.modal', onHidden);
+      resolve(answer);
+    };
+    form.addEventListener('submit', onSubmit);
+    root.addEventListener('shown.bs.modal', onShown);
+    root.addEventListener('hidden.bs.modal', onHidden);
+    instance.show();
+  });
+}
+
+/** Valid project and sensor names: the server's pattern (lib/Names.php). */
+export const NAME_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+export const NAME_HELP = 'Minúsculas, cifras, punto, guion y guion bajo; empieza por letra o cifra; hasta 64 caracteres.';

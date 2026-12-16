@@ -13,13 +13,15 @@ final class App
     public readonly Berta $berta;
     public readonly Sensors $sensors;
     public readonly Queue $queue;
+    public readonly Projects $projects;
 
     public function __construct(public readonly Config $config)
     {
         $this->paths = new Paths($config);
         $this->berta = new Berta($config);
-        $this->sensors = new Sensors($config, $this->berta);
+        $this->sensors = new Sensors($config, $this->berta, $this->paths);
         $this->queue = new Queue($config, $this->paths, $this->sensors);
+        $this->projects = new Projects($this->paths, $this->sensors);
     }
 
     public static function fromConfig(?string $file = null): self
