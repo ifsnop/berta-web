@@ -194,7 +194,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `PATCH api/projects.php?p=` | Rename / change the description. |
 | `DELETE api/projects.php?p=` | Delete. |
 | `POST api/projects.php?p=&action=reset` | Back to SASSC. |
-| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, range, origin, whether it hides a SASSC sensor, whether its screening exists. |
+| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, `kind` (`primary`, `secondary`, `modes`), `usage` (the `.rdb`'s line) and `usage_group` (`civil`, `military`, `other`), range, origin, whether it hides a SASSC sensor, whether its screening exists. |
 | `PATCH api/sensors.php?p=&s=` | `{range_nm}` changes the range (a SASSC sensor is copied into the project first); `{name}` renames a project sensor's `.rdb`. Answers with the new sensor list. |
 | `DELETE api/sensors.php?p=&s=` | Delete a project sensor (a SASSC one it hid shows again). Answers with the new sensor list. |
 | `POST api/sensors.php?p=[&replace=1]` (multipart, field `screening`) | Upload a v2 screening: 201 `{name, hides, replaced, sensors}`; 409 `{error, name}` if the project has that sensor (repeat with `replace=1`); 422 with BERTA's message if it rejects the file; 413 if too large. |
@@ -224,6 +224,13 @@ A single page (`public/index.html`) with four areas:
    screenings are uploaded. Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado,
    subido). The range is edited in the table with a double click (a single click selects the row); renaming and
    deleting are buttons on the project's own sensors. Changes are confirmed in Bootstrap modals.
+   Filters by kind (Primario, Secundario, Modo S) and usage (Civil, Militar, Otros) apply to the table and the map
+   and are kept in `localStorage`; **a selected sensor is always shown**, whatever the filters, and hides when
+   deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
+   `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
+   ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the
+   `.rdb`'s `usage:` line: BERTA's JSON does not carry it, and the calculation does not use it, so the list and the
+   calculation cannot disagree.
 3. **New calculation**: steps (min, max, step; default 0, 400, 10), multi-radar (`-2`), single-radar (`-1`) and
    cone of silence (`-c`) check boxes, and the grouping of the single-radar output (by level or by sensor; only
    enabled with `-1`). The Calculate button queues the job.

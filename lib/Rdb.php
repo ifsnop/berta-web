@@ -13,6 +13,7 @@ final class Rdb
     public const SECONDARY_RANGE = 'secondaryMaximumRange';
     public const PRIMARY_RANGE = 'primaryMaximumRange';
     public const SCREENING = 'screening';
+    public const USAGE = 'usage';
 
     public static function get(string $content, string $key): ?string
     {

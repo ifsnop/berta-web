@@ -47,10 +47,13 @@ eq('level', $config['default_grouping'], 'config: default grouping');
 eq(200, $code, 'sensors: 200');
 $byName = array_column($sensors, null, 'name');
 check(isset($byName['barajas'], $byName['paracuellos1-psr']), 'sensors listed');
-foreach (['name', 'type', 'psr', 'lat', 'lon', 'range_nm', 'cone_deg', 'origin', 'screening_ok', 'screening_version'] as $field) {
+foreach (['name', 'type', 'kind', 'usage', 'usage_group', 'psr', 'lat', 'lon', 'range_nm', 'cone_deg', 'origin', 'screening_ok', 'screening_version'] as $field) {
     check(array_key_exists($field, $byName['barajas']), "sensor field: $field");
 }
 check(!str_contains(json_encode($sensors), '/berta/'), 'no server paths in the sensor list');
+check('secondary' === $byName['barajas']['kind'] && 'civil' === $byName['barajas']['usage_group'], 'barajas (sample): secondary, civil');
+check('modes' === $byName['paracuellos1']['kind'] && 'civil en-route' === $byName['paracuellos1']['usage'], 'paracuellos1: Mode S, civil en-route');
+eq('primary', $byName['paracuellos1-psr']['kind'], 'paracuellos1-psr: primary');
 eq(404, http('GET', 'api/sensors.php?p=noexiste')[0], 'unknown project: 404');
 
 [$code, $answer] = http('POST', 'api/jobs.php', '{"sensors":["barajas"],"multi":true}');

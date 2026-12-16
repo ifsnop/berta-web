@@ -252,6 +252,13 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
    (writable by the PHP-FPM user and the worker's, which must be the same), and BERTA updates
    (BERTA-INTERFACE §1).
 
+## After the plan
+
+- Sensor filters by kind (primary, secondary, Mode S) and usage (civil, military, other) on the table and the map;
+  selected sensors are never hidden by them (owner's request, 2026-12-16). `tests/test_sensors.php`, and
+  `kind`, `usage` and `usage_group` in `tests/test_api.php`.
+- Old jobs are never deleted automatically (owner's decision, 2026-12-16; phase 5, item 2).
+
 ## Conventions
 
 - PHP 8.3, `declare(strict_types=1);`, no frameworks and no Composer dependencies in berta-web (BERTA has its own

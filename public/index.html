@@ -41,6 +41,27 @@
                     title="Añade un sensor al proyecto a partir de un screening versión 2">Subir screening</button>
             <input type="file" class="d-none" id="sensor-upload-file" accept=".scr,.txt,text/plain">
             <div class="w-100 small text-body-secondary" id="project-info"></div>
+            <div class="w-100 d-flex flex-wrap align-items-center gap-2 small" id="sensor-filters">
+              <span class="text-body-secondary">Tipo</span>
+              <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por tipo">
+                <input type="checkbox" class="btn-check" id="kind-primary" data-kind="primary" autocomplete="off" checked>
+                <label class="btn btn-outline-secondary" for="kind-primary">Primario</label>
+                <input type="checkbox" class="btn-check" id="kind-secondary" data-kind="secondary" autocomplete="off" checked>
+                <label class="btn btn-outline-secondary" for="kind-secondary">Secundario</label>
+                <input type="checkbox" class="btn-check" id="kind-modes" data-kind="modes" autocomplete="off" checked>
+                <label class="btn btn-outline-secondary" for="kind-modes">Modo S</label>
+              </div>
+              <span class="text-body-secondary ms-2">Uso</span>
+              <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por uso">
+                <input type="checkbox" class="btn-check" id="usage-civil" data-usage="civil" autocomplete="off" checked>
+                <label class="btn btn-outline-secondary" for="usage-civil">Civil</label>
+                <input type="checkbox" class="btn-check" id="usage-military" data-usage="military" autocomplete="off" checked>
+                <label class="btn btn-outline-secondary" for="usage-military">Militar</label>
+                <input type="checkbox" class="btn-check" id="usage-other" data-usage="other" autocomplete="off" checked>
+                <label class="btn btn-outline-secondary" for="usage-other" title="Otros usos (por ejemplo, simulado) o sin uso indicado">Otros</label>
+              </div>
+              <span class="text-body-secondary ms-auto" id="sensor-count" aria-live="polite"></span>
+            </div>
           </div>
           <div class="card-body">
             <div class="row g-3">

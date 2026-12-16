@@ -12,6 +12,56 @@ final class Sensors
 {
     public const SASSC = 'SASSC';
 
+    /** Kinds for the interface's filter. */
+    public const PRIMARY = 'primary';
+    public const SECONDARY = 'secondary';
+    public const MODE_S = 'modes';
+
+    /** Usage groups for the interface's filter. */
+    public const CIVIL = 'civil';
+    public const MILITARY = 'military';
+    public const OTHER = 'other';
+
+    /**
+     * A sensor's kind, from BERTA's tipo (the .rdb's radarType, shared by x and its primary x-psr) and psr: the
+     * primary of an .rdb is primary; otherwise Mode S if the type says ModeS (ADS-B and WAM .rdb are ModeS too),
+     * secondary if it says secondary, else primary (an .rdb with only a primary).
+     *
+     * @param array<string, mixed> $sensor a sensor of BERTA's -l --json
+     */
+    public static function kind(array $sensor): string
+    {
+        $type = strtolower((string) ($sensor['tipo'] ?? ''));
+        if ($sensor['psr'] ?? false) {
+            return self::PRIMARY;
+        }
+        if (str_contains($type, 'modes')) {
+            return self::MODE_S;
+        }
+        return str_contains($type, 'secondary') ? self::SECONDARY : self::PRIMARY;
+    }
+
+    /** The usage group of an .rdb's usage line ("civil en-route", "civil approach", "military"…). */
+    public static function usageGroup(?string $usage): string
+    {
+        $usage = strtolower(trim((string) $usage));
+        return match (true) {
+            str_starts_with($usage, 'civil') => self::CIVIL,
+            str_starts_with($usage, 'military') || str_starts_with($usage, 'militar') => self::MILITARY,
+            default => self::OTHER,
+        };
+    }
+
+    /**
+     * The .rdb's usage line. Read here rather than by BERTA: the calculation does not use it, so the list and the
+     * calculation cannot disagree about it.
+     */
+    private static function usage(string $rdb): ?string
+    {
+        $content = @file_get_contents($rdb);
+        return false === $content ? null : Rdb::get($content, Rdb::USAGE);
+    }
+
     public function __construct(
         private readonly Config $config,
         private readonly Berta $berta,
@@ -29,6 +79,7 @@ final class Sensors
         $sensors = [];
         foreach ($this->berta->listSensors($this->config->string('sassc')) as $sensor) {
             $sensor['origin'] = 'sassc';
+            $sensor['usage'] = self::usage((string) $sensor['rdb']);
             $sensor['base'] = basename((string) $sensor['rdb'], '.rdb');
             $sensor['hides'] = null;
             $sensors[(string) $sensor['nombre']] = $sensor;
@@ -64,6 +115,7 @@ final class Sensors
                 continue; // x-psr.rdb wins over the primary of x.rdb, as in BERTA (change J)
             }
             $sensor['base'] = $base;
+            $sensor['usage'] = self::usage((string) $sensor['rdb']);
             $sensor['origin'] = 'sassc' === ($meta['sensors'][$base]['origin'] ?? null) ? 'sassc-modified' : 'uploaded';
             $sensor['original_range_nm'] = $meta['sensors'][$base]['original_range_nm'][$name] ?? null;
             $sensor['hides'] = isset($sassc[$name]) ? $name : null;

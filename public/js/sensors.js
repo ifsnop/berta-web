@@ -1,11 +1,15 @@
 // Sensor table (Tabulator) and map (Leaflet). The table's selection is the single source of truth: the map shows
 // it and changes it through the table. In a project (not SASSC) the range is edited in the table (double click:
 // a single click selects the row) and the project's own sensors can be renamed or deleted.
+//
+// Filters by kind (primary, secondary, Mode S) and usage (civil, military, other) apply to the table and the map, but
+// never to a selected sensor: it stays visible when its kind or usage is turned off, and hides when deselected.
 
 import { api, notify, formatNumber } from './api.js';
 import { dialog, NAME_PATTERN, NAME_HELP } from './dialog.js';
 
 const NM = 1852; // metres
+const FILTER_KEY = 'berta-web.sensor-filters';
 
 export class SensorPicker {
   /**
@@ -19,6 +23,9 @@ export class SensorPicker {
     this.markers = new Map(); // position key → circle marker
     this.ready = this.#createTable();
     this.#createMap();
+    this.text = '';
+    this.selectedNames = new Set();
+    this.#setUpFilters();
     document.getElementById('sensor-filter').addEventListener('input', (e) => this.#filter(e.target.value));
     document.getElementById('sensor-clear').addEventListener('click', () => this.table.deselectRow());
     this.uploadMax = Infinity; // set by app.js from api/config.php
@@ -49,6 +56,7 @@ export class SensorPicker {
     this.#drawMarkers(changed || !this.drawn);
     this.drawn = true;
     this.#refresh();
+    this.#applyFilters();
   }
 
   selected() {
@@ -73,7 +81,8 @@ export class SensorPicker {
           }
         },
         columns: [
-          { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 44 },
+          { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 44,
+            titleFormatterParams: { rowRange: 'active' } }, // select all = the rows the filters show, not hidden ones
           { title: 'Nombre', field: 'name', minWidth: 120, widthGrow: 2 },
           { title: 'Tipo', field: 'type', minWidth: 80 },
           { title: 'NM', field: 'range_nm', hozAlign: 'right', width: 76,
@@ -318,7 +327,7 @@ export class SensorPicker {
   #popup(sensors) {
     const box = document.createElement('div');
     const selected = new Set(this.selected());
-    for (const s of [...sensors].sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const s of [...sensors].filter((x) => this.#shown(x)).sort((a, b) => a.name.localeCompare(b.name))) {
       const label = document.createElement('label');
       const box2 = document.createElement('input');
       box2.type = 'checkbox';
@@ -332,17 +341,80 @@ export class SensorPicker {
     return box;
   }
 
+  #setUpFilters() {
+    const saved = (() => {
+      try {
+        return JSON.parse(localStorage.getItem(FILTER_KEY)) || {};
+      } catch (e) {
+        return {};
+      }
+    })();
+    this.kinds = new Set(saved.kinds || ['primary', 'secondary', 'modes']);
+    this.usages = new Set(saved.usages || ['civil', 'military', 'other']);
+    for (const box of document.querySelectorAll('#sensor-filters input[data-kind], #sensor-filters input[data-usage]')) {
+      const [set, value] = box.dataset.kind ? [this.kinds, box.dataset.kind] : [this.usages, box.dataset.usage];
+      box.checked = set.has(value);
+      box.addEventListener('change', () => {
+        box.checked ? set.add(value) : set.delete(value);
+        localStorage.setItem(FILTER_KEY, JSON.stringify({ kinds: [...this.kinds], usages: [...this.usages] }));
+        this.#applyFilters();
+      });
+    }
+  }
+
+  /** Whether a sensor passes the kind and usage filters (a selected one is shown anyway). */
+  #passes(s) {
+    return this.kinds.has(s.kind) && this.usages.has(s.usage_group);
+  }
+
+  #shown(s) {
+    return this.selectedNames.has(s.name) || this.#passes(s);
+  }
+
   #filter(text) {
-    const needle = text.trim().toLowerCase();
-    if (!needle) {
-      this.table.clearFilter();
+    this.text = text.trim().toLowerCase();
+    this.#applyFilters();
+  }
+
+  /** The text filter applies to the table only; kind and usage to the table and the map. */
+  #applyFilters() {
+    if (!this.table) {
       return;
     }
-    this.table.setFilter((s) => s.name.toLowerCase().includes(needle) || String(s.type).toLowerCase().includes(needle));
+    const needle = this.text;
+    this.table.setFilter((s) => this.#shown(s)
+      && (!needle || s.name.toLowerCase().includes(needle) || String(s.type).toLowerCase().includes(needle)));
+    this.#showMarkers();
+    this.#count();
+  }
+
+  #count() {
+    const shown = this.table.getDataCount('active');
+    const total = this.sensors.size;
+    document.getElementById('sensor-count').textContent = shown === total
+      ? `${formatNumber(total)} sensores` : `${formatNumber(shown)} de ${formatNumber(total)} sensores`;
+  }
+
+  /** A position's marker is on the map while any of its sensors is shown. */
+  #showMarkers() {
+    for (const marker of this.markers.values()) {
+      const on = marker.sensorNames.some((n) => this.sensors.has(n) && this.#shown(this.sensors.get(n)));
+      if (on && !this.markerLayer.hasLayer(marker)) {
+        marker.addTo(this.markerLayer);
+      } else if (!on && this.markerLayer.hasLayer(marker)) {
+        marker.remove();
+      }
+    }
   }
 
   #refresh() {
     const selected = new Set(this.selected());
+    // A sensor deselected while its kind or usage is filtered out hides now.
+    const changed = selected.size !== this.selectedNames.size || [...selected].some((n) => !this.selectedNames.has(n));
+    this.selectedNames = selected;
+    if (changed) {
+      this.#applyFilters();
+    }
     for (const marker of this.markers.values()) {
       const on = marker.sensorNames.some((n) => selected.has(n));
       marker.setStyle(on
