@@ -1,37 +1,43 @@
-# berta-web — instrucciones para agentes
+# berta-web — instructions for agents
 
-Interfaz web (PHP + JavaScript sin compilar) para calcular con BERTA coberturas multiradar y descargar los KMZ.
+Web interface (PHP + JavaScript with no build step) to compute multi-radar coverages with BERTA and download the
+KMZ files.
 
-Antes de escribir código, lee por este orden:
+Before writing code, read in this order:
 
-1. `docs/ARQUITECTURA.md` — decisiones validadas por el propietario. No las cambies sin preguntar.
-2. `docs/PLAN.md` — fases, tareas y criterios de aceptación. Trabaja fase a fase, en orden, y no des una fase por
-   terminada sin cumplir sus criterios.
-3. `docs/BERTA-INTERFAZ.md` — contrato exacto con BERTA (opciones, marcas de progreso, JSON, ficheros).
+1. `docs/ARCHITECTURE.md` — decisions validated by the owner. Do not change them without asking.
+2. `docs/PLAN.md` — phases, tasks and acceptance criteria. Work phase by phase, in order, and do not call a phase
+   finished until it meets its criteria.
+3. `docs/BERTA-INTERFACE.md` — the exact contract with BERTA (options, progress markers, JSON, files).
 
-Puntos que no se negocian:
+Non-negotiable:
 
-- Sin base de datos: todo en ficheros bajo `datos/`, con escrituras atómicas.
-- Sin inicio de sesión: todos los usuarios lo ven y lo pueden cambiar todo.
-- El directorio de SASSC es de solo lectura. Nunca se escribe en él.
-- Sin Vue ni nada que haya que compilar. Librerías de terceros copiadas en `public/vendor/` (sin acceso a internet
-  en ejecución).
-- BERTA está en `berta/` (submódulo git) y se ejecuta como programa con `proc_open` y un array de argumentos. Si
-  algo necesita un cambio en BERTA, no lo parchees desde aquí: anótalo y pregunta al propietario.
-- BERTA siempre en su última versión: al empezar a trabajar, `git submodule update --remote berta`, lee los commits
-  nuevos y adapta el contrato (`docs/BERTA-INTERFAZ.md`), el plan y el código a lo que haya cambiado. Procedimiento
-  completo en `docs/BERTA-INTERFAZ.md` §1.
-- Desarrollo con `php -S 127.0.0.1:8080 -t public`; producción con nginx + PHP-FPM.
+- No database: everything in files under `datos/`, with atomic writes.
+- No login: every user sees and can change everything.
+- The SASSC directory is read-only. Nothing is ever written to it.
+- No Vue or anything that needs building. Third-party libraries copied into `public/vendor/` (no internet access
+  at run time).
+- BERTA lives in `berta/` (git submodule) and is run as a program with `proc_open` and an argument array.
+- **Never change BERTA from this project**, not even in the submodule. When berta-web needs a change in BERTA,
+  write it as a plan in `../berta/BERTA-WEB-PLAN.md` (the BERTA repository; add to it if it exists) and stop there:
+  the agent that works on BERTA carries it out. Mark the item as pending in `docs/BERTA-INTERFACE.md` and
+  `docs/ARCHITECTURE.md` §8.2.
+- BERTA always at its latest version: when starting work, `git submodule update --remote berta`, read the new
+  commits and adapt the contract (`docs/BERTA-INTERFACE.md`), the plan and the code to what changed. Full procedure
+  in `docs/BERTA-INTERFACE.md` §1.
+- All documentation of this project (`docs/`, README, this file, commit messages, plans written for BERTA) is in
+  English. The interface texts are in Spanish.
+- Development with `php -S 127.0.0.1:8080 -t public`; production with nginx + PHP-FPM.
 
-Puesta en marcha:
+Getting started:
 
 ```
 git submodule update --init
 (cd berta && composer install --no-dev)
-cp config.example.php config.php     # cuando exista (fase 1)
-php bin/berta-worker.php &           # cuando exista (fase 1)
+cp config.example.php config.php     # once it exists (phase 1)
+php bin/berta-worker.php &           # once it exists (phase 1)
 php -S 127.0.0.1:8080 -t public
 ```
 
-Pruebas: `php tests/run.php` (a partir de la fase 1). BERTA tiene las suyas:
-`(cd berta && php tests/verify_fixes.php --quick)`.
+Tests: `php tests/run.php` (from phase 1 on). BERTA has its own:
+`(cd berta && php tests/verify_fixes.php --quick; git checkout -- tests/fix-status.md)`.

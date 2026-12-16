@@ -1,25 +1,25 @@
 # berta-web
 
-Interfaz web sobre [BERTA](https://github.com/ifsnop/berta) para calcular coberturas radar multiradar a partir de
-las definiciones y screenings de SASSC/PREDICT, y descargar colecciones de KMZ.
+Web interface over [BERTA](https://github.com/ifsnop/berta) to compute single- and multi-radar coverages from
+SASSC/PREDICT radar definitions and screenings, and download collections of KMZ files.
 
-- Lista y selección de sensores (tabla y mapa).
-- Cálculo de coberturas monoradar y multiradar por niveles de vuelo (por defecto FL000 a FL400 cada 10), en una cola
-  de trabajos con progreso en tiempo real.
-- Proyectos con nombre: cambiar el alcance de un sensor o subir screenings versión 2 sin tocar los datos de SASSC, y
-  volver a la situación de SASSC en cualquier momento.
-- Sin base de datos ni compilación: PHP, JavaScript con módulos ES y ficheros en disco.
+- List and select sensors (table and map).
+- Single- and multi-radar coverages by flight level (by default FL000 to FL400 every 10), in a job queue with live
+  progress, downloadable as a ZIP grouped by level or by sensor.
+- Named projects: change a sensor's range or upload version 2 screenings without touching the SASSC data, and go
+  back to the SASSC data at any time.
+- No database and no build step: PHP, JavaScript ES modules and files on disk.
 
-**Estado**: arquitectura validada y cambios necesarios en BERTA hechos. La aplicación está por implementar
-([plan](docs/PLAN.md)).
+**Status**: architecture validated; BERTA changes done, with three more pending on the BERTA side. The application
+is not implemented yet ([plan](docs/PLAN.md)).
 
-## Documentación
+## Documentation
 
-- [Arquitectura](docs/ARQUITECTURA.md)
-- [Plan de trabajo](docs/PLAN.md)
-- [Cómo usa berta-web a BERTA](docs/BERTA-INTERFAZ.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Work plan](docs/PLAN.md)
+- [How berta-web uses BERTA](docs/BERTA-INTERFACE.md)
 
-## Instalación (desarrollo)
+## Installation (development)
 
 ```
 git clone --recurse-submodules https://github.com/ifsnop/berta-web.git
@@ -27,8 +27,8 @@ cd berta-web
 (cd berta && composer install --no-dev)
 ```
 
-Requiere PHP ≥ 8.3 con las extensiones `zip`, `pcntl` y `posix`.
+Requires PHP ≥ 8.3 with the `zip`, `pcntl` and `posix` extensions.
 
-## Licencia
+## Licence
 
-[GPL-3.0](LICENSE), como BERTA.
+[GPL-3.0](LICENSE), like BERTA.
