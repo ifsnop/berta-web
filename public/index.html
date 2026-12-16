@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BERTA — coberturas radar</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/bootstrap-5.3.9/css/bootstrap.min.css">
+  <link rel="stylesheet" href="vendor/tabulator-6.7.1/css/tabulator_bootstrap5.min.css">
+  <link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <nav class="navbar bg-body-tertiary border-bottom mb-3">
+    <div class="container-fluid">
+      <span class="navbar-brand mb-0 h1">BERTA <small class="text-body-secondary fs-6">coberturas radar</small></span>
+      <span class="text-body-secondary small" id="project-label">Proyecto: SASSC</span>
+    </div>
+  </nav>
+
+  <main class="container-fluid">
+    <div id="alerts" class="position-fixed top-0 end-0 p-3" style="z-index: 2000; max-width: 32rem;"></div>
+
+    <div class="row g-3">
+      <!-- Sensores: tabla y mapa -->
+      <section class="col-xl-8" aria-labelledby="sensors-title">
+        <div class="card h-100">
+          <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+            <h2 class="h6 mb-0 me-auto" id="sensors-title">Sensores</h2>
+            <input type="search" class="form-control form-control-sm w-auto" id="sensor-filter"
+                   placeholder="Filtrar por nombre o tipo" aria-label="Filtrar sensores">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="sensor-clear">Quitar selección</button>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-lg-7"><div id="sensor-table"></div></div>
+              <div class="col-lg-5"><div id="map" role="region" aria-label="Mapa de sensores"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Nuevo cálculo -->
+      <section class="col-xl-4" aria-labelledby="calc-title">
+        <form class="card h-100" id="calc-form" novalidate>
+          <div class="card-header"><h2 class="h6 mb-0" id="calc-title">Nuevo cálculo</h2></div>
+          <div class="card-body">
+            <p class="small mb-2">Sensores elegidos: <strong id="calc-count">0</strong></p>
+            <p class="small text-body-secondary mb-3" id="calc-sensors">Elige sensores en la tabla o en el mapa.</p>
+
+            <fieldset class="mb-3">
+              <legend class="form-label fs-6">Niveles de vuelo (FL)</legend>
+              <div class="row g-2">
+                <div class="col"><label class="form-label small" for="step-min">Mínimo</label>
+                  <input type="number" class="form-control form-control-sm" id="step-min" min="0" max="600" required></div>
+                <div class="col"><label class="form-label small" for="step-max">Máximo</label>
+                  <input type="number" class="form-control form-control-sm" id="step-max" min="0" max="600" required></div>
+                <div class="col"><label class="form-label small" for="step-step">Paso</label>
+                  <input type="number" class="form-control form-control-sm" id="step-step" min="1" max="600" required></div>
+              </div>
+              <div class="form-text" id="levels-text"></div>
+            </fieldset>
+
+            <fieldset class="mb-3">
+              <legend class="form-label fs-6">Cálculo</legend>
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="opt-multi" checked>
+                <label class="form-check-label" for="opt-multi">Multirradar (<code>-2</code>)</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="opt-mono">
+                <label class="form-check-label" for="opt-mono">Monorradar (<code>-1</code>)</label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="opt-cone">
+                <label class="form-check-label" for="opt-cone">Restar el cono de silencio (<code>-c</code>)</label></div>
+            </fieldset>
+
+            <div class="mb-3">
+              <label class="form-label fs-6" for="opt-grouping">Ficheros monorradar</label>
+              <select class="form-select form-select-sm" id="opt-grouping">
+                <option value="level">Agrupados por nivel</option>
+                <option value="sensor">Agrupados por sensor</option>
+              </select>
+              <div class="form-text">Organización de los KMZ monorradar en el ZIP. Solo con monorradar.</div>
+            </div>
+
+            <div class="form-text text-danger mb-2" id="calc-problem" aria-live="polite"></div>
+            <button type="submit" class="btn btn-primary w-100" id="calc-submit" disabled>Calcular</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Trabajos -->
+      <section class="col-12" aria-labelledby="jobs-title">
+        <div class="card">
+          <div class="card-header d-flex align-items-center">
+            <h2 class="h6 mb-0 me-auto" id="jobs-title">Trabajos</h2>
+            <span class="small text-body-secondary" id="jobs-updated"></span>
+          </div>
+          <div class="list-group list-group-flush" id="jobs-list" aria-live="polite">
+            <div class="list-group-item text-body-secondary small">Cargando…</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="vendor/bootstrap-5.3.9/js/bootstrap.bundle.min.js"></script>
+  <script src="vendor/tabulator-6.7.1/js/tabulator.min.js"></script>
+  <script src="vendor/leaflet-1.9.4/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

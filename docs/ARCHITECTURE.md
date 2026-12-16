@@ -182,6 +182,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 
 | Method and path | Use |
 |---|---|
+| `GET  api/config.php` | Settings the interface needs: default steps and grouping, polling interval, maximum level. |
 | `GET  api/projects.php` | List of projects (plus `SASSC`). |
 | `POST api/projects.php` | Create `{name, description}`. |
 | `PATCH api/projects.php?p=` | Rename / change the description. |
@@ -225,8 +226,9 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 | Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles). It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
 | JSZip + @tmcw/togeojson | (Phase 5) preview of a KMZ on the map. |
 
-The application's JavaScript is in ES modules (`public/js/*.js`): `api.js` (fetch), `projects.js`, `sensors.js`,
-`calculation.js`, `jobs.js`.
+The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),
+`projects.js`, `sensors.js`, `calculation.js`, `jobs.js`. Bootstrap, Tabulator and Leaflet are loaded as classic
+scripts (globals).
 
 ## 8. Changes in BERTA
 
@@ -266,12 +268,13 @@ berta-web/
 ├── config.php            (config.example.php in git)
 ├── public/               ← DocumentRoot
 │   ├── index.html
-│   ├── css/  js/  vendor/  data/
-│   └── api/  projects.php  sensors.php  jobs.php  download.php
+│   ├── css/  js/  vendor/  geo/basemap.geojson  favicon.svg
+│   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php
 ├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php
 │                         Berta.php (calls to main.php)  Sensors.php  Queue.php  Worker.php  Projects.php
 │                         InvalidRequest.php (4xx)  BertaError.php
 ├── bin/                  berta-worker.php [--until-empty]  berta-web-cleanup.php  enqueue.php (command line)
+├── tools/                make-basemap.php (builds geo/basemap.geojson from Natural Earth, once)
 ├── systemd/              berta-worker@.service  berta-web-cleanup.{service,timer}
 ├── tests/                run.php, helpers.php, test_*.php (lib/, worker, API, BERTA contract) on a temporary data/
 ├── docs/                 ARCHITECTURE.md  PLAN.md  BERTA-INTERFACE.md

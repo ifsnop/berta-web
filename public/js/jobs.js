@@ -1,0 +1,226 @@
+// Job list: state, progress, levels in progress, time left, and the actions on each job. Polls api/jobs.php every
+// poll_ms while a job is queued or running, and every 30 s otherwise.
+
+import { api, notify, formatNumber, formatLevel } from './api.js';
+
+const STATES = {
+  queued: { label: 'En cola', badge: 'secondary' },
+  running: { label: 'Calculando', badge: 'primary' },
+  finished: { label: 'Terminado', badge: 'success' },
+  failed: { label: 'Fallido', badge: 'danger' },
+  cancelled: { label: 'Cancelado', badge: 'warning' },
+};
+const IDLE_POLL_MS = 30000;
+const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'medium' });
+
+export class JobList {
+  constructor(pollMs) {
+    this.pollMs = pollMs;
+    this.list = document.getElementById('jobs-list');
+    this.expanded = new Set();
+    this.timer = null;
+  }
+
+  async refresh() {
+    clearTimeout(this.timer);
+    let active = false;
+    try {
+      const jobs = await api.jobs();
+      active = jobs.some((j) => j.status.state === 'queued' || j.status.state === 'running');
+      this.#render(jobs);
+      document.getElementById('jobs-updated').textContent = `Actualizado ${new Date().toLocaleTimeString('es-ES')}`;
+    } catch (e) {
+      document.getElementById('jobs-updated').textContent = `Sin conexión: ${e.message}`;
+      active = true;
+    }
+    this.timer = setTimeout(() => this.refresh(), active ? this.pollMs : IDLE_POLL_MS);
+  }
+
+  #render(jobs) {
+    this.list.replaceChildren();
+    if (!jobs.length) {
+      this.list.append(el('div', 'list-group-item text-body-secondary small', 'Todavía no hay trabajos.'));
+      return;
+    }
+    for (const { job, status } of jobs) {
+      this.list.append(this.#item(job, status));
+    }
+  }
+
+  #item(job, status) {
+    const state = STATES[status.state] || { label: status.state, badge: 'secondary' };
+    const item = el('div', 'list-group-item');
+    const head = el('div', 'd-flex flex-wrap align-items-center gap-2');
+    head.append(
+      el('span', `badge text-bg-${state.badge}`, state.label),
+      el('strong', '', sensorsText(job.sensors)),
+      el('span', 'text-body-secondary small', `${stepsText(job.steps)} · ${optionsText(job)}`),
+      el('span', 'ms-auto text-body-secondary small', dateFormat.format(new Date(job.created))),
+    );
+    item.append(head);
+
+    if (status.state === 'running' || (status.levels && status.state !== 'finished')) {
+      item.append(progress(status));
+    }
+    if (status.state === 'running') {
+      const running = Object.entries(status.running || {})
+        .map(([fl, sensor]) => formatLevel(fl) + (sensor ? ` ${sensor}` : ''));
+      const parts = [];
+      if (running.length) {
+        parts.push(`En curso: ${running.join(', ')}`);
+      }
+      if (status.eta_s !== null && status.eta_s !== undefined) {
+        parts.push(`quedan ${duration(status.eta_s)}`);
+      }
+      if (parts.length) {
+        item.append(el('div', 'small text-body-secondary mt-1', parts.join(' · ')));
+      }
+    }
+    if (status.error) {
+      item.append(el('div', 'small text-danger mt-1', status.state === 'failed' ? `Error: ${errorText(status.error)}` : errorText(status.error)));
+    }
+    if (status.state === 'finished') {
+      const took = status.started && status.finished ? ` en ${duration((new Date(status.finished) - new Date(status.started)) / 1000)}` : '';
+      item.append(el('div', 'small text-body-secondary mt-1',
+        status.kmz.length
+          ? `${formatNumber(status.kmz.length)} KMZ, ${size(status.kmz.reduce((t, f) => t + f.size, 0))}${took}`
+          : `Sin cobertura en los niveles pedidos: no se ha generado ningún KMZ${took}.`));
+    }
+    item.append(this.#actions(job, status));
+    if (this.expanded.has(job.id) && status.kmz.length) {
+      item.append(kmzList(job.id, status.kmz));
+    }
+    return item;
+  }
+
+  #actions(job, status) {
+    const box = el('div', 'd-flex flex-wrap gap-2 mt-2');
+    const button = (text, kind, action) => {
+      const b = el('button', `btn btn-sm btn-${kind}`, text);
+      b.type = 'button';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try {
+          await action();
+        } catch (e) {
+          notify(e.message);
+        }
+        this.refresh();
+      });
+      box.append(b);
+    };
+    if (status.state === 'queued' || status.state === 'running') {
+      button('Cancelar', 'outline-danger', async () => {
+        if (confirm('¿Cancelar este cálculo?')) {
+          await api.removeJob(job.id);
+        }
+      });
+    }
+    if (status.state === 'finished' && status.kmz.length) {
+      const zip = el('a', 'btn btn-sm btn-primary', 'Descargar ZIP');
+      zip.href = api.zipUrl(job.id);
+      box.append(zip);
+      button(this.expanded.has(job.id) ? 'Ocultar KMZ' : 'Ver KMZ', 'outline-secondary', async () => {
+        this.expanded.has(job.id) ? this.expanded.delete(job.id) : this.expanded.add(job.id);
+      });
+    }
+    if (status.state === 'failed' || status.state === 'cancelled') {
+      button('Relanzar', 'outline-primary', async () => {
+        const { project, sensors, steps, mono, multi, cone, grouping } = job;
+        await api.enqueue({ project, sensors, steps, mono, multi, cone, grouping });
+        notify('Cálculo en cola.', 'success');
+      });
+    }
+    if (status.state === 'finished' || status.state === 'failed' || status.state === 'cancelled') {
+      button('Borrar', 'outline-secondary', async () => {
+        if (confirm('¿Borrar este trabajo y sus ficheros?')) {
+          await api.removeJob(job.id);
+          this.expanded.delete(job.id);
+        }
+      });
+    }
+    return box;
+  }
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
+  }
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
+
+function progress(status) {
+  const levels = status.levels || 0;
+  const done = (status.done || []).length;
+  const percent = levels ? Math.round((100 * done) / levels) : 0;
+  const box = el('div', 'd-flex align-items-center gap-2 mt-2');
+  const bar = el('div', 'progress flex-grow-1 job-progress');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuenow', String(percent));
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  const fill = el('div', `progress-bar${status.state === 'running' ? ' progress-bar-striped progress-bar-animated' : ''}`);
+  fill.style.width = `${percent}%`;
+  bar.append(fill);
+  box.append(bar, el('span', 'small text-body-secondary', levels ? `${done}/${levels} niveles` : 'empezando…'));
+  return box;
+}
+
+function kmzList(id, files) {
+  const list = el('ul', 'list-unstyled small mt-2 mb-0 job-kmz border rounded p-2');
+  for (const f of files) {
+    const li = el('li');
+    const a = el('a', '', f.path);
+    a.href = api.fileUrl(id, f.path);
+    li.append(a, ` (${size(f.size)})`);
+    list.append(li);
+  }
+  return list;
+}
+
+function sensorsText(sensors) {
+  return sensors.length <= 6 ? sensors.join(', ') : `${sensors.slice(0, 5).join(', ')} y ${sensors.length - 5} más`;
+}
+
+function stepsText(s) {
+  return s.min === s.max ? formatLevel(s.min) : `${formatLevel(s.min)}–${formatLevel(s.max)} cada ${s.step}`;
+}
+
+function optionsText(job) {
+  const parts = [];
+  if (job.multi) {
+    parts.push('multirradar');
+  }
+  if (job.mono) {
+    parts.push(`monorradar por ${job.grouping === 'sensor' ? 'sensor' : 'nivel'}`);
+  }
+  if (job.cone) {
+    parts.push('con cono');
+  }
+  return parts.join(', ');
+}
+
+function errorText(error) {
+  return { interrupted: 'interrumpido (el proceso de cálculo se detuvo)', 'worker stopped': 'detenido al parar el servicio de cálculo' }[error] || error;
+}
+
+function duration(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) {
+    return `${s} s`;
+  }
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+function size(bytes) {
+  if (bytes < 1024 * 1024) {
+    return `${formatNumber(Math.max(1, Math.round(bytes / 1024)))} KB`;
+  }
+  return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)} MB`;
+}

@@ -1,0 +1,26 @@
+<?php
+// GET    api/jobs.php        → every job (request and status), newest first
+// POST   api/jobs.php        → queue {project, sensors[], steps{min,max,step}, mono, multi, cone, grouping} → 201 {id}
+// DELETE api/jobs.php?id=    → cancel a queued or running job, or delete an ended one
+
+declare(strict_types=1);
+
+require __DIR__ . '/_bootstrap.php';
+
+use BertaWeb\App;
+use BertaWeb\Queue;
+
+handle([
+    'GET' => fn (App $app) => $app->queue->all(),
+    'POST' => fn (App $app) => ['status' => 201, 'body' => ['id' => $app->queue->enqueue(jsonBody())]],
+    'DELETE' => function (App $app): array {
+        $id = param('id');
+        $status = $app->queue->status(BertaWeb\Names::validateJobId($id));
+        if (null !== $status && in_array($status['state'] ?? null, Queue::FINAL_STATES, true)) {
+            $app->queue->delete($id);
+            return ['deleted' => $id];
+        }
+        $app->queue->cancel($id);
+        return ['cancelled' => $id];
+    },
+]);

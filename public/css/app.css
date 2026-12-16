@@ -1,0 +1,25 @@
+/* berta-web: a few additions to Bootstrap. */
+
+#map {
+  height: 520px;
+  border-radius: var(--bs-border-radius);
+  background: #dbe9f4; /* sea: there are no map tiles, only the offline land outline */
+}
+
+.tabulator-row.sensor-unavailable {
+  color: var(--bs-secondary-color);
+}
+
+.job-progress {
+  height: 0.6rem;
+}
+
+.job-kmz {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.leaflet-popup-content label {
+  display: block;
+  white-space: nowrap;
+}

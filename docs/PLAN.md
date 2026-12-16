@@ -123,12 +123,13 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   `x.rdb`, a calculation with no `.rdb` failing, the cache with the fingerprint in its name, and SIGTERM to the group
   leaving no processes. It is what warns that a new BERTA version changed something.
 
-## Phase 2 — Minimal interface with SASSC
+## Phase 2 — Minimal interface with SASSC — done
 
 ### Tasks
 
 1. `public/api/` (JSON, `Content-Type: application/json`, errors `{"error": "..."}` with 4xx/5xx):
-   `sensors.php` (GET, SASSC only), `jobs.php` (GET, POST, DELETE), `download.php`.
+   `config.php` (GET), `sensors.php` (GET, SASSC only), `jobs.php` (GET, POST, DELETE), `download.php`. Shared code in
+   `api/_bootstrap.php`.
 2. `download.php?id=` → ZIP on the fly with `ZipArchive` in a temporary file and `readfile()` (or nginx's
    `X-Accel-Redirect` in production). KMZ in *store* mode (`ZipArchive::CM_STORE`). Name: `berta-<id>.zip`. It
    holds `output/` as it is: BERTA already wrote the single-radar output only in the job's grouping (`MONO/<level>/`
@@ -148,9 +149,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
      single-radar grouping (by level / by sensor; default from `config.php`, enabled only with `-1`), and the
      Calculate button (disabled with no sensors, or with `-2` and fewer than 2 sensors).
    - `jobs.js`: list of jobs with state, progress bar (finished/levels), levels in progress, time left, and
-     buttons to cancel, delete, download the ZIP and see the list of KMZ. Polls every `poll_ms` while there
+     buttons to cancel, relaunch (failed or cancelled), delete, download the ZIP and see the list of KMZ. Polls every `poll_ms` while there
      are queued or running jobs, and every 30 s otherwise.
-5. Offline base map in `public/geo/`, built once during development (no internet at run time) from Natural Earth
+5. Offline base map in `public/geo/basemap.geojson`, built once during development with `tools/make-basemap.php` (no internet at run time) from Natural Earth
    1:50m (public domain): land and borders clipped to about 22..48° N, −32..14° E. It must cover every real
    sensor and its range circle: the real data has radars in the Canary Islands (27.9° N), Madeira and the Azores
    (−27.1° E), which `berta/tests/measurements/data/iberia-basemap.json` (−14..10° E, 32..48° N) does not cover.
@@ -166,6 +167,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - With `-1` and grouping by sensor, the ZIP has `MONO/<sensor>/` and no `MONO/<level>/`; by level, the opposite.
 - With `sassc` pointing to the real data, the map shows all 150 sensors over land and coastlines.
 - Cancelling from the interface works.
+- `tests/test_api.php`: the endpoints on PHP's built-in server, the ZIP in both groupings (KMZ stored), and no
+  download outside the job's `output/`.
 
 ## Phase 3 — Projects
 
