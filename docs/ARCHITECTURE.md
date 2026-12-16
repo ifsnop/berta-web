@@ -3,8 +3,7 @@
 Web interface over [BERTA](https://github.com/ifsnop/berta) to compute multi-radar coverages and download
 collections of KMZ files.
 
-Status: **validated** (2026-12-15, updated 2026-12-16). BERTA changes: done (§8.1), and four pending in BERTA's
-own plan (§8.2). Work plan: [PLAN.md](PLAN.md). Contract with BERTA (options, markers, JSON, files):
+Status: **validated** (2026-12-15, updated 2026-12-16). BERTA changes: all done (§8). Work plan: [PLAN.md](PLAN.md). Contract with BERTA (options, markers, JSON, files):
 [BERTA-INTERFACE.md](BERTA-INTERFACE.md).
 
 ## 1. Starting decisions
@@ -39,8 +38,8 @@ own plan (§8.2). Work plan: [PLAN.md](PLAN.md). Contract with BERTA (options, m
    ▲  the worker claims it with an atomic rename()
    │
  PHP CLI worker (bin/berta-worker.php, systemd service)
-   │  proc_open([setsid, php, berta/main.php, -2, -s, 0,400,10, -d input/, -O output/,
-   │             --cache-dir data/cache, -j, auto, --progress])
+   │  proc_open([setsid, php, berta/main.php, -1, -2, -s, 0,400,10, --mono-layout, level,
+   │             -d input/, -O output/, --cache-dir data/cache, -j, auto, --progress])
    ▼
  BERTA → KMZ in data/jobs/<id>/output/{MONO,MULTI}
 ```
@@ -102,10 +101,9 @@ be selected for a calculation.
 
 **Names ending in `-psr`.** A user may give a sensor any valid name, including one ending in `-psr`. BERTA names
 the primary of `x.rdb` `x-psr` too, so a project `x-psr.rdb` hides that primary, by the same rule: the project's
-sensor wins. The secondary `x` stays visible. BERTA does not tell the two apart today: with `x.rdb` (with a primary)
-and `x-psr.rdb` in the same input it keeps one of them silently, depending on file order (checked on `ef2694a`).
-Until BERTA settles it (§8.2, change J), a job that would put both files in its snapshot (selecting `x` and the
-project's `x-psr`) is refused with a message that says why.
+sensor wins. The secondary `x` stays visible. BERTA applies the same rule (change J): with `x.rdb` (with a primary)
+and `x-psr.rdb` in the same input, `x-psr` comes from `x-psr.rdb`, with an `N>` warning. So a job may select `x`
+and the project's `x-psr` together.
 
 ### 4.2 Projects (create, rename, delete)
 
@@ -168,8 +166,8 @@ calculations that take minutes.
 ### 5.4 Downloads and retention
 
 - The user chooses, when creating the job, whether the single-radar output is grouped **by level**
-  (`MONO/<level>/`) or **by sensor** (`MONO/<sensor>/`). berta-web passes that choice to BERTA (pending change,
-  §8.2), so `output/` holds only that layout.
+  (`MONO/<level>/`) or **by sensor** (`MONO/<sensor>/`). berta-web passes that choice to BERTA (`--mono-layout`,
+  change I), so `output/` holds only that layout.
 - `GET api/download.php?id=<id>` builds a ZIP on the fly with everything in `output/`, as it is (in *store* mode:
   KMZ files are already compressed). `&f=<path>` downloads a single KMZ.
 - A finished job may have no KMZ at all (levels without coverage); the interface says so instead of offering an
@@ -200,8 +198,8 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 The sensor list comes from two runs of `berta/main.php -l --json`: one on SASSC and one on
 `projects/<p>/sensors/`. The API merges them (the project's wins) and marks the origin and whether it hides a
 SASSC sensor. That way it reads the `.rdb` files with the same code as the calculation. **There is no cache**: the
-list is read from disk on every request (150 real sensors take 0.07 s), so it always matches the files. Until
-BERTA lists an empty directory as `[]` (§8.2), the project's directory is only listed when it has a `.rdb`.
+list is read from disk on every request (150 real sensors take 0.07 s), so it always matches the files. A
+project with no sensors of its own lists as `[]` (change G).
 
 ## 7. Interface
 
@@ -245,17 +243,19 @@ Done in BERTA (PR #3, commit `ef2694a`), each with a check in `tests/verify_fixe
 | E | `-k F --rdb-dir DIR [--json]`: validates the whole v2 screening and leaves `<name>.rdb` and `<name>.scr` in `DIR`. | Reject a malformed file on upload, not when calculating. Before, `-k` did not validate the azimuths and wrote the `.rdb` in the current directory. |
 | F | `-2` without `-1` writes no single-radar output: neither `output/MONO/` nor the `monoradar` folder of the multi-radar KMZ. Without `-1` or `-2`, single-radar is still BERTA's default. | So that the `-1` and `-2` check boxes mean what they say. Before, `-2` always wrote the single-radar output too. |
 
-### 8.2 Pending
+### 8.2 Done for berta-web, second round
 
-Written as a plan in BERTA's repository, `BERTA-WEB-PLAN.md` (2026-12-16), to be carried out from the BERTA side.
-G, H, I and J are §1, §2, §3 and §4 there.
+Planned in BERTA's `BERTA-WEB-PLAN.md` (2026-12-16) and done from the BERTA side (PR #4, commit `21e6292`), with
+checks W7–W10.
 
-| # | Change | Needed by |
+| # | Change | Reason |
 |---|---|---|
-| G | `-l` on an empty directory is not an error: `[]` with `--json`, exit 0. | Listing a new project with no sensors (phase 3). |
-| H | A calculation that finds no `.rdb` fails (`E>`, exit ≠ 0, nothing on stdout). Today it prints `ERROR …` on stdout and exits 0. | Robustness: a job must never look finished when nothing ran. |
-| I | An option to write the single-radar output only by level or only by sensor (today both). | The grouping choice of each job (phase 2). |
-| J | Two `.rdb` files giving the same sensor name (`x-psr.rdb` and the primary of `x.rdb`): today one is dropped silently. Wanted: the `.rdb` whose file name is the sensor name wins, with an `N>` warning, the same in `-l` and in the calculation. | Users may name sensors `…-psr` (phase 3). |
+| G | `-l` on an empty directory is not an error: `[]` with `--json`, exit 0. A missing directory is still an error. | Listing a new project with no sensors. |
+| H | A calculation that finds no `.rdb` fails (`E>`, exit 255, nothing on stdout). Before, it printed `ERROR …` on stdout and exited 0. | A job must never look finished when nothing ran. |
+| I | `--mono-layout level\|sensor\|both` (default `both`): single-radar files only in `MONO/<level>/`, only in `MONO/<sensor>/`, or both. | The grouping choice of each job. |
+| J | When `x.rdb` (with a primary) and `x-psr.rdb` both give `x-psr`, the one from `x-psr.rdb` wins, with an `N>` warning, in `-l` and in the calculation. Before, one was dropped silently. | Users may name sensors `…-psr`. |
+
+Since the same release, every log line carries a date and a level letter (`V>` is detail, shown with `-v`).
 
 ## 9. Repository layout
 
@@ -278,7 +278,7 @@ berta-web/
 
 ## 10. Phases
 
-0. **Changes in BERTA** (§8): A–F done; G–J pending in BERTA's plan.
+0. **Changes in BERTA** (§8): A–J done.
 1. **Queue and worker**: `lib/`, `bin/berta-worker.php` and `bin/enqueue.php` to test from the command line with no
    interface.
 2. **Minimal interface with SASSC**: list and select sensors, launch, progress, cancel and download the ZIP.

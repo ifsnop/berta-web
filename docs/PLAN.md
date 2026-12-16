@@ -10,20 +10,11 @@ contract to whatever changed. If berta-web needs something new from BERTA, add i
 
 ## Phase 0 — Changes in BERTA
 
-**Done**: BERTA `ef2694a` (PR #3): `--progress`, `-l --json`, `--cache-dir`, `-k … --rdb-dir … --json`, screening
-resolution next to the `.rdb`, and `-2` without `-1` writes no single-radar output. Checks W1–W6 in
-`berta/tests/verify_fixes.php`. (`php berta/main.php -h | grep -- --progress` prints one line, after
-`composer install` inside `berta/`.)
-
-**Pending** in BERTA's `BERTA-WEB-PLAN.md` (ARCHITECTURE §8.2). The phases that need them can start without them,
-but are only finished once BERTA has them:
-
-| Change | Phase | Until it lands |
-|---|---|---|
-| G: `-l` on an empty directory gives `[]` | 3 | Do not list a project directory with no `.rdb`; treat it as no sensors. |
-| H: a calculation with no `.rdb` fails | 1 | Cannot happen with a valid snapshot; `Queue::enqueue()` already refuses jobs with no sensors. |
-| J: two `.rdb` with the same sensor name (`x-psr`) | 3 | `Queue::enqueue()` refuses a job whose snapshot would hold `x.rdb` with a primary and a project `x-psr.rdb` (ARCHITECTURE §4.1). |
-| I: single-radar output by level or by sensor | 2 | BERTA writes both layouts; the ZIP takes only the chosen one (`MONO/<level>/` or `MONO/<sensor>/`). Once BERTA has the option, pass it and zip `output/` as it is. |
+**Done.** BERTA `ef2694a` (PR #3): `--progress`, `-l --json`, `--cache-dir`, `-k … --rdb-dir … --json`, screening
+resolution next to the `.rdb`, and `-2` without `-1` writes no single-radar output (checks W1–W6). BERTA `21e6292`
+(PR #4): `-l` on an empty directory gives `[]`, a calculation with no `.rdb` fails, `--mono-layout`, and a
+sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The submodule points to `21e6292`.
+(`php berta/main.php -h | grep -- --mono-layout` prints one line.)
 
 ## Phase 1 — Queue and worker (no interface)
 
@@ -56,10 +47,9 @@ but are only finished once BERTA has them:
    - `listSensors(string $dir): array` → `-l --json -d $dir` with `BERTA_JIT=0`.
    - `importScreening(string $scr, string $targetDir): array` → `-k --rdb-dir --json`.
    - `calculationArgs(array $job, string $jobDir): array` → the full array for the calculation,
-     including the grouping option once BERTA has it (change I).
+     including `--mono-layout level|sensor` from the job's grouping.
    - BERTA error → exception with the last `E>` line of stderr as its message. A `--json` output that cannot be
-     decoded is an error too, even with exit code 0 (with a directory with no `.rdb`, `-l` prints `ERROR …` on
-     stdout and exits 0 until change G: BERTA-INTERFACE §2).
+     decoded is an error too, even with exit code 0. An empty directory lists as `[]`.
    - Always absolute paths in the arguments (`-d`, `-O`, `--cache-dir`, `--rdb-dir`): the paths in `-l --json`
      come out as `-d` was given.
 5. `lib/Sensors.php` (phase 1, SASSC only): SASSC sensors from `-l --json`, read from disk on every call (**no
@@ -67,10 +57,10 @@ but are only finished once BERTA has them:
    `screening_existe: false` are listed but cannot be calculated (the real data has three: `screening: ""` or a
    path that is a directory).
 6. `lib/Queue.php`:
-   - `encolar(array $peticion): string` validates (project, existing sensors with an existing screening, steps
+   - `enqueue(array $request): string` validates (project, existing sensors with an existing screening, steps
      `min,max,step` integers with `0 ≤ min ≤ max ≤ 600` and `step ≥ 1`, at least one of `-1`/`-2`, `grouping` ∈
-     `level`, `sensor`, no two `.rdb` giving the same sensor name until BERTA change J), creates `jobs/<id>/` with `job.json`, `status.json` (`queued`) and the snapshot
-     `input/radar_data.rbk/` (ARCHITECTURE §4.3), and finally `queue/<id>`.
+     `level`, `sensor`), creates `jobs/<id>/` with `job.json`, `status.json` (`queued`) and the
+     snapshot `input/radar_data.rbk/` (ARCHITECTURE §4.3), and finally `queue/<id>`.
    - `claim(): ?string` → the oldest `queue/<id>`, `rename()`d to `running/<id>`. If the `rename()` fails, another
      worker took it: try the next one.
    - `all()`, `status(id)`, `cancel(id)` (queued: delete the marker and mark `cancelled`; running: create
@@ -122,13 +112,13 @@ but are only finished once BERTA has them:
 - Killing the worker (`kill -9`) halfway through a job and starting it again leaves that job `failed`
   ("interrupted") and carries on with the queue.
 - Tests in `tests/` (plain PHP, no framework: a `tests/run.php` that runs each `tests/test_*.php` on a temporary
-  `data/`) for `Nombres`, `Ficheros`, `Cola` (queue, concurrent claim with two processes, cancel) and a short
+  `data/`) for `Names`, `Files`, `Queue` (queue, concurrent claim with two processes, cancel) and a short
   real end-to-end calculation.
 - `tests/test_berta_contract.php`: checks against the submodule's BERTA everything berta-web takes for granted
-  (BERTA-INTERFACE): the fields of `-l --json`, `-k` validating and writing nothing on failure, the `--progress`
-  markers, `-2` without `MONO/`, the cache with the fingerprint in its name, and SIGTERM to the group leaving no
-  processes. It is what warns that a new BERTA version changed something. Changes G–J get their checks when BERTA
-  has them.
+  (BERTA-INTERFACE): the fields of `-l --json`, `[]` for an empty directory, `-k` validating and writing nothing on
+  failure, the `--progress` markers, `-2` without `MONO/`, `--mono-layout`, `x-psr.rdb` winning over the primary of
+  `x.rdb`, a calculation with no `.rdb` failing, the cache with the fingerprint in its name, and SIGTERM to the group
+  leaving no processes. It is what warns that a new BERTA version changed something.
 
 ## Phase 2 — Minimal interface with SASSC
 
@@ -138,8 +128,8 @@ but are only finished once BERTA has them:
    `sensors.php` (GET, SASSC only), `jobs.php` (GET, POST, DELETE), `download.php`.
 2. `download.php?id=` → ZIP on the fly with `ZipArchive` in a temporary file and `readfile()` (or nginx's
    `X-Accel-Redirect` in production). KMZ in *store* mode (`ZipArchive::CM_STORE`). Name: `berta-<id>.zip`. It
-   holds what is in `output/`, with the single-radar output only in the job's grouping (`MONO/<level>/` or
-   `MONO/<sensor>/`; see phase 0 until change I lands). Without `-1` there is no `MONO/`. `&f=<path>` → a single
+   holds `output/` as it is: BERTA already wrote the single-radar output only in the job's grouping (`MONO/<level>/`
+   or `MONO/<sensor>/`). Without `-1` there is no `MONO/`. `&f=<path>` → a single
    KMZ: check that the path, once resolved, is inside the job's `output/`.
 3. Libraries in `public/vendor/<library>-<version>/`, copied by hand from their official distributions (no npm in
    the repository). `public/vendor/README.md` with the version, source URL and licence of each:
@@ -183,7 +173,7 @@ but are only finished once BERTA has them:
    sensor).
 2. `lib/Sensors.php`: a project's effective sensors = SASSC + `projects/<p>/sensors/` (the project's wins), read
    from disk on every request. Each sensor with `origin` (`sassc`, `sassc-modified`, `uploaded`) and `hides`
-   (name of the SASSC sensor it hides). A project with no `.rdb` has no own sensors (BERTA change G).
+   (name of the SASSC sensor it hides). A project with no `.rdb` lists as `[]`.
 3. Change the range (in NM, `0 < range ≤ 500`):
    - SASSC sensor: copy its `.rdb` to `sensors/<base>.rdb` and its screening (the resolved `screening` of
      `-l --json`) to `sensors/<base>.scr`, set `screening: "<base>.scr"` and the new range. `<base>` is the

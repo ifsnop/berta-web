@@ -10,7 +10,7 @@ SASSC/PREDICT radar definitions and screenings, and download collections of KMZ 
   back to the SASSC data at any time.
 - No database and no build step: PHP, JavaScript ES modules and files on disk.
 
-**Status**: architecture validated; BERTA changes done, with four more pending on the BERTA side. The application
+**Status**: architecture validated; the BERTA changes it needs are done. The application
 is not implemented yet ([plan](docs/PLAN.md)).
 
 ## Documentation

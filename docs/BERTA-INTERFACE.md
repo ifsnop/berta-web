@@ -1,9 +1,8 @@
 # How berta-web uses BERTA
 
 berta-web does not import BERTA's code: it runs it as a program (`php berta/main.php …`) with `proc_open` and an
-**array** of arguments (never a string for the shell). This document is the contract between the two. The options
-in it exist in BERTA since commit `ef2694a` (PR #3, see §7), except those marked *pending*, which are in BERTA's
-`BERTA-WEB-PLAN.md`.
+**array** of arguments (never a string for the shell). This document is the contract between the two. Everything in
+it exists in BERTA since commit `21e6292` (PR #4, see §7).
 
 ## 1. BERTA inside the project
 
@@ -27,8 +26,8 @@ php tests/run.php                                 # includes tests/test_berta_co
 ```
 
 - If anything this document describes changes (options, markers, JSON, output files, exit codes), this document,
-  the plan and berta-web's code are updated in the same commit as the new pointer. When a change in
-  `BERTA-WEB-PLAN.md` lands, its *pending* marks here and in the plan go away.
+  the plan and berta-web's code are updated in the same commit as the new pointer. While a change asked
+  for in BERTA's `BERTA-WEB-PLAN.md` has not landed, mark it *pending* here and in the plan.
 - `verify_fixes.php` rewrites `tests/fix-status.md` inside the submodule: restore it so the submodule is not left
   modified.
 - Outside the owner's own BERTA clone, X8 and R1 come out `OPEN` because they use the `aspontes` sensor and PREDICT
@@ -74,17 +73,15 @@ stdout, sorted by name:
   (primary), both from the same `.rdb`. `alcance_nm` and `cono_grados` are the ones the calculation uses: the
   primary's (`primaryMaximumRange`, `primaryConeOfSilence`) for `-psr` and the secondary's for the rest.
 - The sensor name is the `.rdb` file name without extension. `.rdb` files starting with `%` are ignored.
-- **Two `.rdb` giving the same name** (`x-psr.rdb`, and the primary of an `x.rdb`): today BERTA keeps one of them
-  silently, depending on file order, in `-l` and in the calculation. *Pending* (change J): the `.rdb` whose file
-  name is the sensor name wins, with an `N>` warning. Until then berta-web never puts both in one job's snapshot
-  (ARCHITECTURE §4.1).
+- **Two `.rdb` giving the same name** (`x-psr.rdb`, and the primary of an `x.rdb`): the `.rdb` whose file name is the
+  sensor name wins (`x-psr` comes from `x-psr.rdb`), in `-l` and in the calculation, with an `N>` line on stderr
+  naming both files. The `.rdb` list is sorted, so the result never depends on directory order.
 - `rdb` and `screening` are absolute if `-d` is (berta-web always passes absolute paths). `screening` is already
   resolved (§5). An empty `screening`, or one that points to a directory, gives `screening_existe: false` and
   `screening_version: null`.
-- **A directory with no `.rdb`**: today (`ef2694a`) BERTA prints `ERROR couldn't find any rdb inside …` on
-  **stdout** and exits **0**. *Pending* (change G): `[]` and exit 0. Until then berta-web does not list a directory
-  with no `.rdb`, and treats any stdout that is not a JSON array as an error. A directory that does not exist exits
-  ≠ 0.
+- **A directory with no `.rdb`** lists as `[]`, exit 0 (without `--json`, one "no radars" line). A directory that
+  does not exist is an error (`E>`, exit ≠ 0, nothing on stdout). berta-web still treats any stdout that is not a
+  JSON array as an error.
 - BERTA looks for the `.rdb` files with `find` without escaping the path: data paths **must not contain spaces**.
 - Reading 150 real sensors takes 0.07 s: berta-web does not cache the list.
 - Exit code 0 on success; ≠ 0 with the error on stderr (`E>`).
@@ -116,7 +113,7 @@ php berta/main.php -k /tmp/upload.scr --rdb-dir data/projects/<p>/sensors/ --jso
 ## 4. Calculating: `--progress`
 
 ```
-setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -j auto \
+setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] --mono-layout level -j auto \
     -d <job>/input -O <job>/output --cache-dir data/cache --progress
 ```
 
@@ -127,7 +124,7 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 | `-1` | Single-radar: a KMZ per sensor and level in `output/MONO/`, and a `monoradar` folder in each multi-radar KMZ. |
 | `-2` | Multi-radar: a KMZ per level in `output/MULTI/<set>/`. With a single sensor there is no multi-radar. **`-2` without `-1` writes nothing of the single-radar output** (its coverages are still computed, since they are the multi-radar's input). Without `-1` or `-2`, BERTA does single-radar. berta-web always passes the options explicitly. |
 | `-c` | Subtracts the cone of silence. |
-| *grouping* | *Pending* (change I): writes the single-radar output only by level or only by sensor. The option's name is decided on the BERTA side. Until then BERTA writes both (see "Output files"). |
+| `--mono-layout level\|sensor` | The job's grouping: single-radar files only in `MONO/<level>/` or only in `MONO/<sensor>/` (BERTA's default, `both`, writes both). Accepted without effect with `-2` alone. An unknown value fails with `E>`. berta-web always passes it. |
 | `-j auto` | Always. BERTA decides how many processes from cores and memory. |
 | `-d` | The job's input snapshot (holds `radar_data.rbk/`). |
 | `-O` | The job's output. |
@@ -148,12 +145,12 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 - After the last `BERTA-NIVEL-TERMINADO` there may be work without markers: `--min-altitude` (berta-web does not
   use it) and the final summary. The job has finished when the process exits.
 - If the stdout reader goes away, BERTA ends at the next marker (it leaves no orphan processes computing).
-- **stderr** is the log, one line per message: `YYYY-MM-DD HH:MM:SS.mmm X> text` with X = `E` (error), `N` (warning),
-  `I` (information), and result lines without a date. It is saved as is in `log.txt`. **It is not parsed** to
+- **stderr** is the log, one line per message: `YYYY-MM-DD HH:MM:SS.mmm X> text` (with `-j`, also `[k/n]`) with X =
+  `E` (error), `N` (warning), `I` (information), `V` (detail, only with `-v`) or `D` (debug, `-vv`). Every line has
+  the date and the letter. It is saved as is in `log.txt`. **It is not parsed** to
   decide anything (the text can change). It is only shown: for example, the last `E>` line if the job fails.
 - **Exit code**: 0 if all goes well; ≠ 0 if it fails (with `-j`, BERTA stops the other processes and says which
-  levels are missing). *Pending* (change H): today, if the input directory has no `.rdb`, BERTA prints `ERROR …`
-  on stdout and exits 0. A valid snapshot always has the `.rdb` files, so berta-web does not hit it.
+  levels are missing). An input directory with no `.rdb` fails too (exit 255, `E>`, empty stdout).
 - **Cancel**: SIGTERM to BERTA's process group. With `-j`, BERTA stops its processes, writes
   `E> Interrumpido (señal 15), procesos parados` and exits with code **255**, the same as an error: berta-web knows
   it was a cancellation because it asked for it (the `cancel` file). Checked: it stops in under 1 s.
@@ -167,16 +164,15 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 ### Output files
 
 ```
-output/MONO/<level>/<sensor>-FL<nnn>.kmz        a KMZ per sensor and level (grouped by level)
-output/MONO/<sensor>/<sensor>-FL<nnn>.kmz       the same, grouped by sensor
+output/MONO/<level>/<sensor>-FL<nnn>.kmz        a KMZ per sensor and level (--mono-layout level)
+output/MONO/<sensor>/<sensor>-FL<nnn>.kmz       the same, grouped by sensor (--mono-layout sensor)
 output/MULTI/<set>/<nnn>.kmz                    multi-radar of each level, with a colour legend
 output/MULTI/<set>/sensores.txt                 sensors of the set
 ```
 
 `<nnn>` is the level with three digits (`FL000`, `FL100`). `<set>` is a short name made from the sensors
-(`baras_para1`). Today the single-radar output is written in both layouts (by level and by sensor); after change I,
-only in the one the job asks for. For the download ZIP, walk `output/` and add every `.kmz` with its relative path
-(until change I, only the chosen single-radar layout).
+(`baras_para1`). The single-radar output is only in the layout the job asked for. For the download ZIP, walk `output/` and
+add every `.kmz` with its relative path.
 
 Sizes seen (10 real sensors, `-s 0,400,10 -1 -2`, cold cache, 45 s on 4 cores): `output/` 50 MB (MULTI 40 MB,
 since each multi-radar KMZ carries the single-radar folder with `-1`), cache 57 MB.
@@ -214,10 +210,11 @@ Consequences for berta-web:
 ## 7. BERTA version required
 
 `--progress`, `--json`, `--cache-dir`, `--rdb-dir`, the screening resolution next to the `.rdb` and `-2` without
-single-radar output are in BERTA since commit `ef2694a` (PR #3; checks W1–W6 of `tests/verify_fixes.php`). That is
-the minimum version; the submodule always follows the latest of `master` (§1). Changes G–J are pending in
-`BERTA-WEB-PLAN.md`. Last review of the contract: `ef2694a` (2026-12-16), checked by running BERTA. Quick check:
+single-radar output are in BERTA since commit `ef2694a` (PR #3; checks W1–W6 of `tests/verify_fixes.php`). The empty
+listing, the failing calculation with no `.rdb`, `--mono-layout` and the `x-psr` rule are in BERTA since `21e6292`
+(PR #4; checks W7–W10). That is the minimum version; the submodule always follows the latest of `master` (§1).
+Last review of the contract: `21e6292` (2026-12-16), checked by running BERTA. Quick check:
 
 ```
-php berta/main.php -h | grep -- --progress
+php berta/main.php -h | grep -- --mono-layout
 ```
