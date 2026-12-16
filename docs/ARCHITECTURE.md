@@ -147,8 +147,9 @@ reused.
 5. **Cancel**: the API creates `cancel` (or deletes the job if it was still queued). The worker checks it every
    second and sends SIGTERM to BERTA's process group; with `-j`, BERTA stops its own processes. BERTA then exits
    with 255, like a failure: the `cancel` file is what makes the job `cancelled`.
-6. **Recovery**: on start, the worker checks `running/`. A job whose PID is no longer alive is marked `failed`
-   ("interrupted"), and the interface offers to relaunch it.
+6. **Recovery**: on start, the worker checks `running/`. A job whose worker (`worker_pid` in `status.json`) is no
+   longer alive is marked `failed` ("interrupted"), its BERTA is stopped if it still runs, and the interface offers
+   to relaunch it. Jobs of other live workers are left alone.
 
 ### 5.2 Concurrency
 
@@ -267,11 +268,12 @@ berta-web/
 │   ├── index.html
 │   ├── css/  js/  vendor/  data/
 │   └── api/  projects.php  sensors.php  jobs.php  download.php
-├── lib/                  Config.php  Paths.php  Files.php (atomic writes)
-│                         Projects.php  Sensors.php  Queue.php  Berta.php (calls to main.php)
-├── bin/                  berta-worker.php  berta-web-cleanup.php  enqueue.php (command-line tests)
+├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php
+│                         Berta.php (calls to main.php)  Sensors.php  Queue.php  Worker.php  Projects.php
+│                         InvalidRequest.php (4xx)  BertaError.php
+├── bin/                  berta-worker.php [--until-empty]  berta-web-cleanup.php  enqueue.php (command line)
 ├── systemd/              berta-worker@.service  berta-web-cleanup.{service,timer}
-├── tests/                tests of lib/, of the API and of the BERTA contract, on a temporary data/
+├── tests/                run.php, helpers.php, test_*.php (lib/, worker, API, BERTA contract) on a temporary data/
 ├── docs/                 ARCHITECTURE.md  PLAN.md  BERTA-INTERFACE.md
 └── data/                (in .gitignore)
 ```

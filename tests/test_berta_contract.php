@@ -1,0 +1,113 @@
+<?php
+// Checks against the submodule's BERTA everything berta-web takes for granted (docs/BERTA-INTERFACE.md).
+// When BERTA is updated and this fails, the contract changed: adapt the docs and the code.
+
+declare(strict_types=1);
+
+require __DIR__ . '/helpers.php';
+
+use BertaWeb\BertaError;
+use BertaWeb\Config;
+use BertaWeb\Files;
+
+$app = testApp();
+$berta = $app->berta;
+$sample = Config::root() . '/berta/spain.tsk';
+$rbk = "$sample/radar_data.rbk";
+$work = $app->paths->tmp() . '/contract';
+mkdir($work, 0777, true);
+
+// §2: -l --json.
+$sensors = $berta->listSensors($sample);
+$byName = array_column($sensors, null, 'nombre');
+check(isset($byName['barajas'], $byName['paracuellos1'], $byName['paracuellos1-psr']), 'sample sensors listed, with -psr');
+foreach (['nombre', 'identificador', 'tipo', 'psr', 'lat', 'lon', 'altitud_terreno_m', 'alcance_nm', 'cono_grados', 'rdb',
+    'screening', 'screening_existe', 'screening_version'] as $field) {
+    check(array_key_exists($field, $byName['paracuellos1-psr']), "-l --json field: $field");
+}
+eq(true, $byName['paracuellos1-psr']['psr'], 'psr flag');
+eq("$rbk/paracuellos1.rdb", $byName['paracuellos1-psr']['rdb'], 'x-psr comes from x.rdb, absolute path');
+eq("$rbk/barajas.scr", $byName['barajas']['screening'], 'screening resolved and absolute');
+eq(array_column($sensors, 'nombre'), (function (array $n) { sort($n); return $n; })(array_column($sensors, 'nombre')), 'sorted by name');
+mkdir("$work/empty");
+eq([], $berta->listSensors("$work/empty"), 'empty directory lists as []');
+throws(fn () => $berta->listSensors("$work/missing"), BertaError::class, 'missing directory is an error');
+
+// §2: x-psr.rdb wins over the primary of x.rdb, with an N> warning.
+mkdir("$work/psr");
+symlink("$rbk/paracuellos1.rdb", "$work/psr/paracuellos1.rdb");
+copy("$rbk/barajas.rdb", "$work/psr/paracuellos1-psr.rdb");
+symlink("$rbk/barajas.scr", "$work/psr/barajas.scr");
+[$code, $out, $err] = $berta->run(['-l', '--json', '-d', "$work/psr"], ['BERTA_JIT' => '0']);
+$psr = array_column(json_decode($out, true) ?? [], null, 'nombre');
+eq("$work/psr/paracuellos1-psr.rdb", $psr['paracuellos1-psr']['rdb'] ?? null, 'x-psr.rdb wins');
+check(1 === preg_match('/ N> .*paracuellos1-psr/', $err), 'N> warning names the repeated sensor');
+
+// §3: -k validates and writes nothing on error.
+mkdir("$work/k");
+$imported = $berta->importScreening("$rbk/sesolles_EGM96_k.scr", "$work/k");
+eq('exp_le_sesolles', $imported['nombre'], '-k: name from Site');
+check(is_file("$work/k/exp_le_sesolles.rdb") && is_file("$work/k/exp_le_sesolles.scr"), '-k writes .rdb and .scr');
+check(str_contains((string) file_get_contents("$work/k/exp_le_sesolles.rdb"), 'screening: "exp_le_sesolles.scr"'),
+    '-k: .rdb names the screening without a path');
+mkdir("$work/k1");
+throws(fn () => $berta->importScreening("$rbk/barajas.scr", "$work/k1"), BertaError::class, '-k rejects a v1 screening', 'v2');
+eq(['.', '..'], scandir("$work/k1"), '-k writes nothing on error');
+
+// §4: --progress markers, -2 without MONO/, --mono-layout, cache with fingerprint.
+$job = ['sensors' => ['barajas', 'paracuellos1'], 'steps' => ['min' => 100, 'max' => 120, 'step' => 20],
+    'mono' => false, 'multi' => true, 'cone' => false, 'grouping' => 'level'];
+$calc = function (array $job, string $dir) use ($berta, $app, $rbk): array {
+    mkdir("$dir/input/radar_data.rbk", 0777, true);
+    foreach (['barajas', 'paracuellos1'] as $s) {
+        symlink("$rbk/$s.rdb", "$dir/input/radar_data.rbk/$s.rdb");
+    }
+    $args = array_slice($berta->calculationArgs($job, $dir, $app->paths->cache()), 3); // without setsid php main.php
+    return $berta->run($args, [], $dir);
+};
+[$code, $out] = $calc($job, "$work/c1");
+eq(0, $code, 'calculation exit 0');
+$lines = array_values(array_filter(explode("\n", $out)));
+eq('BERTA-NIVELES 2', implode(' ', array_slice(explode(' ', $lines[0] ?? ''), 0, 2)), 'first marker: BERTA-NIVELES <levels>');
+check([] === array_filter($lines, fn ($l) => 1 !== preg_match('/^BERTA-(NIVELES \d+ \d+|TRABAJANDO \d+( \S+)?|NIVEL-TERMINADO \d+)$/', $l)),
+    'stdout holds only markers');
+eq(2, count(array_filter($lines, fn ($l) => str_starts_with($l, 'BERTA-NIVEL-TERMINADO'))), 'one NIVEL-TERMINADO per level');
+check(!is_dir("$work/c1/output/MONO"), '-2 without -1: no MONO/');
+eq(['MULTI/baras_para1/100.kmz', 'MULTI/baras_para1/120.kmz'], array_column(Files::listFiles("$work/c1/output", 'kmz'), 'path'),
+    'multi-radar KMZ per level');
+check([] !== glob($app->paths->cache() . '/barajas/barajas-FL100-????????.json'), 'cache name carries the fingerprint');
+
+foreach (['level' => ['100', '120'], 'sensor' => ['barajas', 'paracuellos1']] as $grouping => $dirs) {
+    [$code] = $calc(array_merge($job, ['mono' => true, 'grouping' => $grouping]), "$work/c-$grouping");
+    $mono = array_values(array_diff(scandir("$work/c-$grouping/output/MONO") ?: [], ['.', '..']));
+    eq($dirs, $mono, "--mono-layout $grouping");
+}
+
+// §4: a calculation with no .rdb fails with an empty stdout.
+mkdir("$work/none/input/radar_data.rbk", 0777, true);
+[$code, $out, $err] = $berta->run(['-r', 'barajas', '-s', '100', '-2', '-d', "$work/none/input", '-O', "$work/none/output",
+    '--progress'], [], "$work/none");
+check(0 !== $code && '' === $out && null !== BertaWeb\Berta::lastError($err), 'no .rdb: exit ≠ 0, E>, empty stdout');
+
+// §4: SIGTERM to the group stops BERTA and its -j processes; exit 255.
+mkdir("$work/long/input/radar_data.rbk", 0777, true);
+foreach (glob("$rbk/*.rdb") as $rdb) {
+    symlink($rdb, "$work/long/input/radar_data.rbk/" . basename($rdb));
+}
+$long = array_merge($job, ['sensors' => ['alcolea', 'barajas', 'canchoblanco', 'erillas', 'monflorite', 'paracuellos1',
+    'paracuellos2', 'sesolles', 'valdespina', 'valladolid'], 'steps' => ['min' => 0, 'max' => 400, 'step' => 10], 'mono' => true]);
+$args = $berta->calculationArgs($long, "$work/long", "$work/long/cache");
+$process = proc_open($args, [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, "$work/long");
+$pid = proc_get_status($process)['pid'];
+stream_set_blocking($pipes[1], false);
+waitFor(function () use ($pipes) { return str_contains((string) fread($pipes[1], 65536), 'BERTA-TRABAJANDO'); }, 30);
+eq($pid, posix_getpgid($pid), 'setsid: the PID is the process group');
+$t = microtime(true);
+posix_kill(-$pid, SIGTERM);
+waitFor(fn () => !proc_get_status($process)['running'], 15);
+$status = proc_get_status($process);
+check(!$status['running'], sprintf('stopped by SIGTERM in %.1f s', microtime(true) - $t));
+eq(255, $status['exitcode'], 'cancelled BERTA exits 255');
+check(waitFor(fn () => [] === bertaPids("$work/long"), 5), 'no BERTA processes left');
+
+finish();

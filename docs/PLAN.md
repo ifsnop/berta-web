@@ -16,7 +16,7 @@ resolution next to the `.rdb`, and `-2` without `-1` writes no single-radar outp
 sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The submodule points to `21e6292`.
 (`php berta/main.php -h | grep -- --mono-layout` prints one line.)
 
-## Phase 1 — Queue and worker (no interface)
+## Phase 1 — Queue and worker (no interface) — done
 
 ### Tasks
 
@@ -40,7 +40,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
    (`dirname(__DIR__)`). The tests use their own configuration, with `sassc` = `berta/spain.tsk` (in git) and a
    temporary `data`.
 2. `lib/Files.php`: `writeAtomic()` (temporary file in the same directory and `rename()`), `readJson()`,
-   `writeJson()`, `deleteTree()`, `jobId()` (`YYYYMMDD-HHMMSS-<6 random hex>`, UTC: sortable = FIFO).
+   `writeJson()`, `deleteTree()`, `jobId()` (`YYYYMMDD-HHMMSS-<microseconds>-<4 random hex>`, UTC: sortable = FIFO, also
+   within one second).
 3. `lib/Names.php`: validation `^[a-z0-9][a-z0-9_.-]{0,63}$` of projects and sensors (a name may end in `-psr`),
    and the name normalisation BERTA applies to `Site` (see BERTA-INTERFACE §3).
 4. `lib/Berta.php`: runs BERTA with `proc_open` and an argument array.
@@ -66,19 +67,21 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
    - `all()`, `status(id)`, `cancel(id)` (queued: delete the marker and mark `cancelled`; running: create
      `cancel`), `delete(id)` (only finished, failed or cancelled).
 7. `bin/berta-worker.php`: endless loop.
-   - On start: recovery of `running/` (dead PID → `failed`, reason "interrupted").
+   - On start: recovery of `running/`: a job whose worker (`worker_pid`) is dead → `failed`, reason "interrupted",
+     and its BERTA is stopped if still alive. Jobs of other live workers are left alone.
    - Every second: `claim()`. With a job: start BERTA in its own process group (`setsid` as the first element of
      the `proc_open` array: then the PID from `proc_get_status()` is also the group's), current directory = job
      directory, stdout → markers, stderr → `log.txt`.
    - State (at most one write per second): `levels`, `processes`, `done`, `running` (levels with their
-     sensor), `started`, `eta_s` (linear on the finished levels), `pid`.
+     sensor), `started`, `eta_s` (linear on the finished levels), `pid` (BERTA's, also its group), `worker_pid`.
    - `cancel` present → SIGTERM to the group and, if still alive after 10 s, SIGKILL.
    - When BERTA exits: code 0 → `finished` with the list of KMZ (paths relative to `output/`, with their size);
      cancelled → `cancelled`; any other code → `failed` with the last `E>` line of the log. Delete `running/<id>`.
      Cancelled versus failed is decided by the presence of `cancel`, not by the code: BERTA stopped with SIGTERM
      exits 255, like an error. A finished job may have no KMZ at all (levels without coverage, e.g. `-s 0`): the
      interface says so instead of offering an empty ZIP.
-   - SIGTERM to the worker: stops the running job (as if cancelled) and exits.
+   - SIGTERM to the worker: stops the running job (`cancelled`, error "worker stopped") and exits.
+   - `--until-empty`: exit when the queue is empty (tests and one-off runs).
 8. `bin/enqueue.php`: queues from the command line (`php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20
    -2`) and shows the progress by reading `status.json` until it ends.
 
@@ -87,7 +90,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 `job.json`:
 
 ```json
-{"id": "20261215-221500-a1b2c3", "created": "2026-12-15T22:15:00Z", "project": "SASSC",
+{"id": "20261215-221500-123456-a1b2", "created": "2026-12-15T22:15:00Z", "project": "SASSC",
  "sensors": ["barajas", "paracuellos1"], "steps": {"min": 0, "max": 400, "step": 10},
  "mono": true, "multi": true, "cone": false, "grouping": "level"}
 ```
@@ -97,7 +100,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 ```json
 {"state": "running", "levels": 41, "processes": 4, "done": [0, 10, 20],
  "running": {"30": "paracuellos1", "40": null}, "started": "2026-12-15T22:15:03Z", "eta_s": 312,
- "finished": null, "pid": 12345, "error": null, "kmz": []}
+ "finished": null, "pid": 12345, "worker_pid": 12340, "error": null, "kmz": []}
 ```
 
 `state` ∈ `queued`, `running`, `finished`, `failed`, `cancelled`. The interface shows them in Spanish.

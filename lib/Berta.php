@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BertaWeb;
+
+/**
+ * Runs BERTA as a program (BERTA-INTERFACE.md). Always proc_open with an argument array, never a shell,
+ * and always absolute paths.
+ */
+final class Berta
+{
+    public function __construct(private readonly Config $config)
+    {
+    }
+
+    /**
+     * Sensors of a radar directory (-l --json). An empty directory gives [].
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listSensors(string $dir): array
+    {
+        [$code, $stdout, $stderr] = $this->run(['-l', '--json', '-d', $dir], ['BERTA_JIT' => '0']);
+        if (0 !== $code) {
+            throw new BertaError(self::lastError($stderr) ?? "BERTA could not list $dir (exit $code)");
+        }
+        $sensors = json_decode($stdout, true);
+        if (!is_array($sensors) || !array_is_list($sensors)) {
+            throw new BertaError("BERTA did not list $dir as JSON: " . self::firstLine($stdout));
+        }
+        return $sensors;
+    }
+
+    /**
+     * Validates a v2 screening and writes <name>.rdb and <name>.scr into $targetDir (-k --rdb-dir --json).
+     * Nothing is written if the screening is not valid.
+     *
+     * @return array<string, mixed>
+     */
+    public function importScreening(string $screening, string $targetDir): array
+    {
+        [$code, $stdout, $stderr] = $this->run(
+            ['-k', $screening, '--rdb-dir', $targetDir, '--json'],
+            ['BERTA_JIT' => '0']
+        );
+        if (0 !== $code) {
+            throw new BertaError(self::lastError($stderr) ?? "BERTA rejected the screening (exit $code)");
+        }
+        $sensor = json_decode($stdout, true);
+        if (!is_array($sensor) || !isset($sensor['nombre'])) {
+            throw new BertaError('BERTA did not describe the screening as JSON: ' . self::firstLine($stdout));
+        }
+        return $sensor;
+    }
+
+    /**
+     * The full command line of a job's calculation: run in its own process group (setsid), so that
+     * proc_get_status()'s PID is also the group's.
+     *
+     * @param array<string, mixed> $job job.json
+     * @return list<string>
+     */
+    public function calculationArgs(array $job, string $jobDir, string $cacheDir): array
+    {
+        $steps = $job['steps'];
+        $args = ['setsid', $this->config->string('php'), $this->config->string('berta'),
+            '-r', implode(' ', $job['sensors']),
+            '-s', $steps['min'] === $steps['max'] ? (string) $steps['min'] : "{$steps['min']},{$steps['max']},{$steps['step']}",
+        ];
+        if ($job['mono']) {
+            $args[] = '-1';
+        }
+        if ($job['multi']) {
+            $args[] = '-2';
+        }
+        if ($job['cone']) {
+            $args[] = '-c';
+        }
+        array_push($args,
+            '--mono-layout', $job['grouping'],
+            '-j', 'auto',
+            '-d', $jobDir . '/input',
+            '-O', $jobDir . '/output',
+            '--cache-dir', $cacheDir,
+            '--progress'
+        );
+        return $args;
+    }
+
+    /**
+     * Runs BERTA to completion.
+     *
+     * @param list<string> $args BERTA's options
+     * @param array<string, string> $env added to the current environment
+     * @return array{0: int, 1: string, 2: string} exit code, stdout, stderr
+     */
+    public function run(array $args, array $env = [], ?string $cwd = null): array
+    {
+        $command = array_merge([$this->config->string('php'), $this->config->string('berta')], $args);
+        $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes, $cwd, array_merge(getenv(), $env));
+        if (!is_resource($process)) {
+            throw new BertaError('Cannot start BERTA');
+        }
+        // Read both pipes together, so that a full stderr never blocks BERTA while we wait on stdout.
+        $out = ['', ''];
+        $open = [1 => $pipes[1], 2 => $pipes[2]];
+        while ($open) {
+            $read = array_values($open);
+            $write = $except = null;
+            if (false === stream_select($read, $write, $except, 5)) {
+                break;
+            }
+            foreach ($read as $pipe) {
+                $index = array_search($pipe, $open, true);
+                $chunk = fread($pipe, 65536);
+                if (false === $chunk || ('' === $chunk && feof($pipe))) {
+                    fclose($pipe);
+                    unset($open[$index]);
+                    continue;
+                }
+                $out[$index - 1] .= $chunk;
+            }
+        }
+        $code = proc_close($process);
+        return [$code, $out[0], $out[1]];
+    }
+
+    /** The text of the last "E>" line of a BERTA log, or null if there is none. */
+    public static function lastError(string $log): ?string
+    {
+        $last = null;
+        foreach (preg_split('/\R/', $log) ?: [] as $line) {
+            if (preg_match('/\bE> (.*)$/u', $line, $m)) {
+                $last = trim($m[1]);
+            }
+        }
+        return $last;
+    }
+
+    private static function firstLine(string $text): string
+    {
+        $line = trim(strtok($text, "\n") ?: '');
+        return '' === $line ? '(empty)' : mb_substr($line, 0, 200);
+    }
+}

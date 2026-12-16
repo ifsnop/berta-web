@@ -1,0 +1,322 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BertaWeb;
+
+/**
+ * The job queue (ARCHITECTURE §5). A job is a directory jobs/<id>/; queue/<id> and running/<id> are empty
+ * markers, and claiming a job is an atomic rename() from one to the other, so no locks are needed.
+ */
+final class Queue
+{
+    public const QUEUED = 'queued';
+    public const RUNNING = 'running';
+    public const FINISHED = 'finished';
+    public const FAILED = 'failed';
+    public const CANCELLED = 'cancelled';
+    public const FINAL_STATES = [self::FINISHED, self::FAILED, self::CANCELLED];
+
+    public const GROUPINGS = ['level', 'sensor'];
+    public const MAX_LEVEL = 600;
+
+    public function __construct(
+        private readonly Config $config,
+        private readonly Paths $paths,
+        private readonly Sensors $sensors,
+    ) {
+    }
+
+    /**
+     * Validates a request, creates the job with its input snapshot and puts it in the queue.
+     *
+     * @param array<string, mixed> $request {project, sensors[], steps{min,max,step}, mono, multi, cone, grouping}
+     * @return string the job id
+     */
+    public function enqueue(array $request): string
+    {
+        $job = $this->validate($request);
+        $id = Files::jobId();
+        $job = ['id' => $id, 'created' => gmdate('Y-m-d\TH:i:s\Z')] + $job;
+
+        // Build the whole job in a temporary directory and rename it into place: a job directory is
+        // never seen half made.
+        $tmp = $this->paths->jobs() . '/.tmp-' . $id;
+        try {
+            mkdir($tmp . '/input/radar_data.rbk', 0775, true);
+            $this->snapshot($job['_sensors'], $tmp . '/input/radar_data.rbk');
+            unset($job['_sensors']);
+            Files::writeJson($tmp . '/job.json', $job);
+            Files::writeJson($tmp . '/status.json', self::initialStatus());
+            if (!rename($tmp, $this->paths->job($id))) {
+                throw new \RuntimeException("Cannot create job $id");
+            }
+        } catch (\Throwable $e) {
+            Files::deleteTree($tmp);
+            throw $e;
+        }
+        touch($this->paths->queue() . '/' . $id);
+        return $id;
+    }
+
+    /** Takes the oldest queued job, or returns null when the queue is empty. */
+    public function claim(): ?string
+    {
+        $queue = $this->paths->queue();
+        foreach ($this->markers($queue) as $id) {
+            // If rename() fails, another worker took it (or it was cancelled): try the next one.
+            if (@rename("$queue/$id", $this->paths->running() . "/$id")) {
+                return $id;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Every job with its request and status, newest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function all(): array
+    {
+        $jobs = [];
+        foreach (scandir($this->paths->jobs(), SCANDIR_SORT_DESCENDING) ?: [] as $entry) {
+            if (1 === preg_match(Names::JOB_ID_PATTERN, $entry) && is_dir($this->paths->jobs() . "/$entry")) {
+                $job = $this->job($entry);
+                $status = $this->status($entry);
+                if (null !== $job && null !== $status) {
+                    $jobs[] = ['job' => $job, 'status' => $status];
+                }
+            }
+        }
+        return $jobs;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function job(string $id): ?array
+    {
+        return Files::readJson($this->paths->job($id) . '/job.json');
+    }
+
+    /** @return array<string, mixed>|null */
+    public function status(string $id): ?array
+    {
+        return Files::readJson($this->paths->job($id) . '/status.json');
+    }
+
+    /**
+     * Merges $changes into status.json. Only one process writes a job's status at a time: the API while
+     * the job is queued (it removes the marker first), the worker while it runs.
+     *
+     * @param array<string, mixed> $changes
+     * @return array<string, mixed> the new status
+     */
+    public function updateStatus(string $id, array $changes): array
+    {
+        $status = array_merge($this->status($id) ?? self::initialStatus(), $changes);
+        Files::writeJson($this->paths->job($id) . '/status.json', self::encodable($status));
+        return $status;
+    }
+
+    /**
+     * Cancels a job: a queued one is taken out of the queue and marked cancelled; for a running one, the
+     * worker sees the cancel file and stops BERTA.
+     */
+    public function cancel(string $id): void
+    {
+        $this->requireJob($id);
+        if (@unlink($this->paths->queue() . "/$id")) {
+            $this->updateStatus($id, ['state' => self::CANCELLED, 'finished' => gmdate('Y-m-d\TH:i:s\Z')]);
+            return;
+        }
+        if (is_file($this->paths->running() . "/$id")) {
+            touch($this->paths->job($id) . '/cancel');
+            return;
+        }
+        throw new InvalidRequest("Job $id is not queued or running", 409);
+    }
+
+    /** Deletes a finished, failed or cancelled job and all its files. */
+    public function delete(string $id): void
+    {
+        $status = $this->requireJob($id);
+        if (!in_array($status['state'] ?? null, self::FINAL_STATES, true)
+            || is_file($this->paths->queue() . "/$id") || is_file($this->paths->running() . "/$id")) {
+            throw new InvalidRequest("Job $id has not ended: cancel it first", 409);
+        }
+        Files::deleteTree($this->paths->job($id));
+    }
+
+    /** Parses "min,max,step" or a single level "100". */
+    public static function parseSteps(string $steps): array
+    {
+        if (1 === preg_match('/^\s*(\d+)\s*$/', $steps, $m)) {
+            return ['min' => (int) $m[1], 'max' => (int) $m[1], 'step' => 1];
+        }
+        if (1 !== preg_match('/^\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*$/', $steps, $m)) {
+            throw new InvalidRequest("Invalid steps '$steps': expected min,max,step or a single level");
+        }
+        return ['min' => (int) $m[1], 'max' => (int) $m[2], 'step' => (int) $m[3]];
+    }
+
+    /** @return array<string, mixed> */
+    public static function initialStatus(): array
+    {
+        return ['state' => self::QUEUED, 'levels' => null, 'processes' => null, 'done' => [], 'running' => [],
+            'started' => null, 'eta_s' => null, 'finished' => null, 'pid' => null, 'worker_pid' => null,
+            'error' => null, 'kmz' => []];
+    }
+
+    /**
+     * JSON-safe status: 'running' is a map from level to sensor and must stay an object even when its keys
+     * are 0, 1, 2...
+     *
+     * @param array<string, mixed> $status
+     * @return array<string, mixed>
+     */
+    public static function encodable(array $status): array
+    {
+        $status['running'] = (object) ($status['running'] ?? []);
+        $status['done'] = array_values($status['done'] ?? []);
+        return $status;
+    }
+
+    /**
+     * @param array<string, mixed> $request
+     * @return array<string, mixed> the job, with the chosen sensors' data under '_sensors'
+     */
+    private function validate(array $request): array
+    {
+        $project = $request['project'] ?? Sensors::SASSC;
+        if (!is_string($project)) {
+            throw new InvalidRequest('project must be a string');
+        }
+        $available = $this->sensors->forProject($project);
+
+        $names = $request['sensors'] ?? null;
+        if (!is_array($names) || [] === $names || !array_is_list($names)) {
+            throw new InvalidRequest('Choose at least one sensor');
+        }
+        $chosen = [];
+        foreach ($names as $name) {
+            if (!is_string($name) || !isset($available[$name])) {
+                throw new InvalidRequest('Unknown sensor: ' . (is_string($name) ? "'$name'" : 'not a name'));
+            }
+            if (!$available[$name]['screening_existe']) {
+                throw new InvalidRequest("Sensor '$name' has no screening and cannot be calculated");
+            }
+            $chosen[$name] = $available[$name];
+        }
+        if (count($chosen) !== count($names)) {
+            throw new InvalidRequest('A sensor was chosen twice');
+        }
+
+        $steps = $request['steps'] ?? $this->config->string('default_steps');
+        $steps = is_string($steps) ? self::parseSteps($steps) : $steps;
+        if (!is_array($steps)) {
+            throw new InvalidRequest('steps must be {min, max, step}');
+        }
+        foreach (['min', 'max', 'step'] as $key) {
+            if (!isset($steps[$key]) || !is_int($steps[$key])) {
+                throw new InvalidRequest("steps.$key must be an integer");
+            }
+        }
+        if ($steps['min'] < 0 || $steps['min'] > $steps['max'] || $steps['max'] > self::MAX_LEVEL || $steps['step'] < 1) {
+            throw new InvalidRequest('Steps must satisfy 0 ≤ min ≤ max ≤ ' . self::MAX_LEVEL . ' and step ≥ 1');
+        }
+
+        $flags = [];
+        foreach (['mono', 'multi', 'cone'] as $key) {
+            $value = $request[$key] ?? false;
+            if (!is_bool($value)) {
+                throw new InvalidRequest("$key must be true or false");
+            }
+            $flags[$key] = $value;
+        }
+        if (!$flags['mono'] && !$flags['multi']) {
+            throw new InvalidRequest('Choose single-radar, multi-radar or both');
+        }
+        if ($flags['multi'] && count($chosen) < 2) {
+            throw new InvalidRequest('Multi-radar needs at least two sensors');
+        }
+
+        $grouping = $request['grouping'] ?? $this->config->string('default_grouping');
+        if (!in_array($grouping, self::GROUPINGS, true)) {
+            throw new InvalidRequest("grouping must be 'level' or 'sensor'");
+        }
+
+        return ['project' => $project, 'sensors' => array_keys($chosen),
+            'steps' => ['min' => $steps['min'], 'max' => $steps['max'], 'step' => $steps['step']],
+            'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'], 'grouping' => $grouping,
+            '_sensors' => $chosen];
+    }
+
+    /**
+     * The job's input: one entry per .rdb (x and x-psr share x.rdb). A SASSC .rdb is a symbolic link (BERTA
+     * finds its screening next to the real file, or by its absolute path). A project .rdb is copied byte for
+     * byte, so the cache fingerprint is unchanged, and its screening hard-linked.
+     *
+     * @param array<string, array<string, mixed>> $sensors
+     */
+    private function snapshot(array $sensors, string $dir): void
+    {
+        $done = [];
+        foreach ($sensors as $sensor) {
+            $rdb = (string) $sensor['rdb'];
+            $target = $dir . '/' . basename($rdb);
+            if (isset($done[$target])) {
+                continue;
+            }
+            $done[$target] = true;
+            if ('sassc' === $sensor['origin']) {
+                if (!symlink($rdb, $target)) {
+                    throw new \RuntimeException("Cannot link $rdb");
+                }
+                continue;
+            }
+            if (!copy($rdb, $target)) {
+                throw new \RuntimeException("Cannot copy $rdb");
+            }
+            $screening = (string) $sensor['screening'];
+            if (!link($screening, $dir . '/' . basename($screening))) {
+                throw new \RuntimeException("Cannot link $screening");
+            }
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function requireJob(string $id): array
+    {
+        $status = $this->status($id);
+        if (null === $status) {
+            throw new InvalidRequest("Job not found: $id", 404);
+        }
+        return $status;
+    }
+
+    /** @return list<string> marker names, oldest first */
+    private function markers(string $dir): array
+    {
+        $ids = array_values(array_filter(
+            scandir($dir, SCANDIR_SORT_ASCENDING) ?: [],
+            static fn (string $entry): bool => 1 === preg_match(Names::JOB_ID_PATTERN, $entry)
+        ));
+        return $ids;
+    }
+
+    /** @return list<string> ids of the jobs claimed by a worker */
+    public function runningIds(): array
+    {
+        return $this->markers($this->paths->running());
+    }
+
+    public function releaseRunning(string $id): void
+    {
+        @unlink($this->paths->running() . "/$id");
+    }
+
+    public function isCancelRequested(string $id): bool
+    {
+        return is_file($this->paths->job($id) . '/cancel');
+    }
+}
