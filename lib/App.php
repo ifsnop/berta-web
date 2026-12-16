@@ -14,6 +14,7 @@ final class App
     public readonly Sensors $sensors;
     public readonly Queue $queue;
     public readonly Projects $projects;
+    public readonly Cleanup $cleanup;
 
     public function __construct(public readonly Config $config)
     {
@@ -22,6 +23,7 @@ final class App
         $this->sensors = new Sensors($config, $this->berta, $this->paths);
         $this->queue = new Queue($config, $this->paths, $this->sensors);
         $this->projects = new Projects($this->paths, $this->sensors, $this->berta);
+        $this->cleanup = new Cleanup($config, $this->paths, $this->queue);
     }
 
     public static function fromConfig(?string $file = null): self

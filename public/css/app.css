@@ -34,6 +34,21 @@
   --bs-btn-font-size: 0.8rem;
 }
 
+.kmz-preview-box {
+  background: var(--bs-body-bg);
+  padding: 0.4rem 0.5rem;
+  max-width: 12rem;
+}
+
+.kmz-preview-box strong {
+  overflow-wrap: anywhere;
+}
+
+.kmz-preview-box img {
+  max-width: 100%;
+  height: auto;
+}
+
 .job-progress {
   height: 0.6rem;
 }

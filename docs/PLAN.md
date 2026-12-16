@@ -236,14 +236,16 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - `tests/test_upload.php` (28 checks, through HTTP multipart): both criteria, 409 and `replace=1`, a `Site` that
   hides a SASSC sensor (also `…-PSR`), 413, and a calculation with the uploaded sensors.
 
-## Phase 5 — Improvements and installation
+## Phase 5 — Improvements and installation — done
 
-1. Preview of a KMZ on the map: JSZip + `@tmcw/togeojson` (copied into `vendor/`).
-2. `bin/berta-web-cleanup.php`: deletes finished, failed or cancelled jobs older than `retention_days`, and the
-   oldest files in `data/cache/` when it goes over `cache_max_gb`.
+1. Preview of a KMZ on the map: JSZip + `@tmcw/togeojson` (copied into `vendor/`). Done: "ver en el mapa" in each
+   job's KMZ list draws the KMZ with its colours and legend on the sensor map.
+2. `bin/berta-web-cleanup.php` (done, `tests/test_cleanup.php`): deletes finished, failed or cancelled jobs older
+   than `retention_days`, the least recently used files in `data/cache/` when it goes over `cache_max_gb`, and
+   temporary leftovers older than a day.
 3. `systemd/berta-worker@.service` (done: service user, `Restart=always`, `KillMode=mixed`, `TimeoutStopSec=30`) and
-   `systemd/berta-web-cleanup.{service,timer}` (daily).
-4. `docs/INSTALL.md` (done; add the cleanup timer when it exists): nginx + PHP-FPM (`root …/public`, `location /api/` to PHP-FPM, block access to everything
+   `systemd/berta-web-cleanup.{service,timer}` (done, daily at 04:30).
+4. `docs/INSTALL.md` (done, with the cleanup timer): nginx + PHP-FPM (`root …/public`, `location /api/` to PHP-FPM, block access to everything
    outside `public/`, `client_max_body_size`, `fastcgi_read_timeout` for large downloads), permissions of `data/`
    (writable by the PHP-FPM user and the worker's, which must be the same), and BERTA updates
    (BERTA-INTERFACE §1).

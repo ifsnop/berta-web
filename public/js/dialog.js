@@ -16,7 +16,7 @@ function build() {
         </div>
         <div class="modal-body"></div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-role="dismiss"></button>
           <button type="submit" class="btn"></button>
         </div>
       </form>
@@ -33,10 +33,11 @@ function build() {
  * @param {string} [options.message] plain text above the fields
  * @param {{name: string, label: string, value?: string, help?: string, pattern?: string, required?: boolean}[]} [options.fields]
  * @param {string} options.confirm text of the main button
+ * @param {string} [options.dismiss] text of the button that closes without doing anything
  * @param {boolean} [options.danger] red main button
  * @param {function(object): (string|null)} [options.validate] returns a problem to show, or null
  */
-export function dialog({ title, message = '', fields = [], confirm, danger = false, validate = () => null }) {
+export function dialog({ title, message = '', fields = [], confirm, dismiss = 'Cancelar', danger = false, validate = () => null }) {
   modal = modal || build();
   const { root, instance } = modal;
   const form = root.querySelector('form');
@@ -44,6 +45,7 @@ export function dialog({ title, message = '', fields = [], confirm, danger = fal
   const submit = root.querySelector('[type=submit]');
   root.querySelector('.modal-title').textContent = title;
   submit.textContent = confirm;
+  root.querySelector('[data-role=dismiss]').textContent = dismiss;
   submit.className = `btn btn-${danger ? 'danger' : 'primary'}`;
   body.replaceChildren();
   if (message) {

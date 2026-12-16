@@ -311,7 +311,7 @@ export class SensorPicker {
     }
     const all = [...this.sensors.values()];
     if (fit && all.length) {
-      this.map.fitBounds(L.latLngBounds(all.map((s) => [s.lat, s.lon])).pad(0.15));
+      this.map.fitBounds(L.latLngBounds(all.map((s) => [s.lat, s.lon])).pad(0.15), { animate: false });
     }
   }
 

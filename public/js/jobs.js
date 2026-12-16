@@ -2,6 +2,7 @@
 // poll_ms while a job is queued or running, and every 30 s otherwise.
 
 import { api, notify, formatNumber, formatLevel } from './api.js';
+import { dialog } from './dialog.js';
 
 const STATES = {
   queued: { label: 'En cola', badge: 'secondary' },
@@ -14,8 +15,13 @@ const IDLE_POLL_MS = 30000;
 const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'medium' });
 
 export class JobList {
-  constructor(pollMs) {
+  /**
+   * @param {number} pollMs
+   * @param {function(string, string): Promise<void>} onPreview shows a KMZ (url, title) on the map
+   */
+  constructor(pollMs, onPreview) {
     this.pollMs = pollMs;
+    this.onPreview = onPreview;
     this.list = document.getElementById('jobs-list');
     this.expanded = new Set();
     this.timer = null;
@@ -89,7 +95,7 @@ export class JobList {
     }
     item.append(this.#actions(job, status));
     if (this.expanded.has(job.id) && status.kmz.length) {
-      item.append(kmzList(job.id, status.kmz));
+      item.append(kmzList(job.id, status.kmz, this.onPreview));
     }
     return item;
   }
@@ -112,7 +118,8 @@ export class JobList {
     };
     if (status.state === 'queued' || status.state === 'running') {
       button('Cancelar', 'outline-danger', async () => {
-        if (confirm('¿Cancelar este cálculo?')) {
+        if (await dialog({ title: 'Cancelar el cálculo', message: `Se detiene el cálculo de ${sensorsText(job.sensors)}. Se puede relanzar después.`,
+          confirm: 'Cancelar el cálculo', dismiss: 'Seguir calculando', danger: true })) {
           await api.removeJob(job.id);
         }
       });
@@ -134,7 +141,8 @@ export class JobList {
     }
     if (status.state === 'finished' || status.state === 'failed' || status.state === 'cancelled') {
       button('Borrar', 'outline-secondary', async () => {
-        if (confirm('¿Borrar este trabajo y sus ficheros?')) {
+        if (await dialog({ title: 'Borrar el trabajo', message: `Se borran el trabajo de ${sensorsText(job.sensors)} y sus ficheros.`,
+          confirm: 'Borrar', danger: true })) {
           await api.removeJob(job.id);
           this.expanded.delete(job.id);
         }
@@ -172,13 +180,25 @@ function progress(status) {
   return box;
 }
 
-function kmzList(id, files) {
+function kmzList(id, files, onPreview) {
   const list = el('ul', 'list-unstyled small mt-2 mb-0 job-kmz border rounded p-2');
   for (const f of files) {
     const li = el('li');
     const a = el('a', '', f.path);
     a.href = api.fileUrl(id, f.path);
-    li.append(a, ` (${size(f.size)})`);
+    const show = el('button', 'btn btn-link btn-sm p-0 ms-2 align-baseline', 'ver en el mapa');
+    show.type = 'button';
+    show.addEventListener('click', async () => {
+      show.disabled = true;
+      try {
+        await onPreview(api.fileUrl(id, f.path), f.path);
+      } catch (e) {
+        notify(`No se puede mostrar ${f.path}: ${e.message}`);
+      } finally {
+        show.disabled = false;
+      }
+    });
+    li.append(a, ` (${size(f.size)})`, show);
     list.append(li);
   }
   return list;

@@ -1,0 +1,15 @@
+# berta-web daily cleanup: old jobs, BERTA's cache above its limit, temporary leftovers.
+# Started by berta-web-cleanup.timer. Same user and paths as berta-worker@.service.
+
+[Unit]
+Description=berta-web cleanup
+
+[Service]
+Type=oneshot
+User=berta
+Group=berta
+WorkingDirectory=/opt/berta-web
+ExecStart=/usr/bin/php /opt/berta-web/bin/berta-web-cleanup.php
+Nice=10
+IOSchedulingClass=idle
+UMask=0002

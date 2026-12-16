@@ -6,6 +6,7 @@ import { SensorPicker } from './sensors.js';
 import { CalculationForm } from './calculation.js';
 import { JobList } from './jobs.js';
 import { ProjectBar } from './projects.js';
+import { KmzPreview } from './preview.js';
 
 async function start() {
   let config;
@@ -15,8 +16,9 @@ async function start() {
     notify(`No se puede cargar la configuración: ${e.message}`);
     return;
   }
-  const jobs = new JobList(config.poll_ms);
   const picker = new SensorPicker((names) => form.setSensors(names));
+  const preview = new KmzPreview(picker.map);
+  const jobs = new JobList(config.poll_ms, (url, title) => preview.show(url, title));
   picker.uploadMax = config.upload_max_bytes;
   const showSensors = async () => {
     try {

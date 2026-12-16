@@ -136,6 +136,20 @@ systemctl status berta-worker@1               # and: journalctl -u berta-worker@
 
 One worker is enough: each job already uses every core.
 
+### Daily cleanup
+
+Deletes jobs that ended more than `retention_days` ago, trims BERTA's cache when it goes over `cache_max_gb` (least
+recently used files first) and removes temporary leftovers older than a day. Queued and running jobs are never
+touched, nor is the SASSC directory.
+
+```
+sudo cp systemd/berta-web-cleanup.service systemd/berta-web-cleanup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now berta-web-cleanup.timer
+systemctl list-timers berta-web-cleanup.timer
+sudo -u berta php bin/berta-web-cleanup.php --dry-run   # what it would delete now
+```
+
 ## 7. Check
 
 ```

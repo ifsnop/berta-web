@@ -173,8 +173,10 @@ calculations that take minutes.
   KMZ files are already compressed). `&f=<path>` downloads a single KMZ.
 - A finished job may have no KMZ at all (levels without coverage); the interface says so instead of offering an
   empty ZIP.
-- `bin/berta-web-cleanup.php` (systemd timer, daily) deletes finished jobs older than `retention_days` (default
-  30) and the oldest cache files when the cache goes over its maximum size.
+- `bin/berta-web-cleanup.php` (systemd timer, daily; `lib/Cleanup.php`) deletes ended jobs (finished, failed,
+  cancelled) older than `retention_days` (default 30, counted from when they ended; 0 = keep), the least recently
+  used cache files (latest of access and modification time) when the cache goes over `cache_max_gb` (down to 90 %;
+  0 = no limit), and temporary leftovers older than a day. `--dry-run` only reports.
 
 ## 6. API
 
@@ -231,10 +233,11 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 | Bootstrap 5 | Layout, modals, alerts, progress bars. |
 | Tabulator | Sensor table with filter, sort and selection. |
 | Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles). It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
-| JSZip + @tmcw/togeojson | (Phase 5) preview of a KMZ on the map. |
+| JSZip + @tmcw/togeojson | Preview of a job's KMZ on the sensor map ("ver en el mapa" in the KMZ list). JSZip is loaded only when a preview is opened. |
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),
-`projects.js`, `sensors.js`, `calculation.js`, `jobs.js`, `dialog.js` (modals). The chosen project is kept in
+`projects.js`, `sensors.js`, `calculation.js`, `jobs.js`, `dialog.js` (modals), `preview.js` (KMZ preview: the
+multi-radar result folder of a multi-radar KMZ, everything in a single-radar one; BERTA-INTERFACE §4). The chosen project is kept in
 `localStorage`; the project and sensor lists are read again when the page comes back into view. Bootstrap, Tabulator and Leaflet are loaded as classic
 scripts (globals).
 
@@ -280,7 +283,7 @@ berta-web/
 │   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php
 ├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php
 │                         Berta.php (calls to main.php)  Sensors.php  Queue.php  Worker.php  Projects.php
-│                         Rdb.php (reads and changes one line of an .rdb)
+│                         Rdb.php (reads and changes one line of an .rdb)  Cleanup.php
 │                         InvalidRequest.php (4xx)  BertaError.php
 ├── bin/                  berta-worker.php [--until-empty]  berta-web-cleanup.php  enqueue.php (command line)
 ├── tools/                make-basemap.php (builds geo/basemap.geojson from Natural Earth, once)

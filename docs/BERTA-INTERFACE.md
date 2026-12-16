@@ -175,6 +175,14 @@ output/MULTI/<set>/sensores.txt                 sensors of the set
 (`baras_para1`). The single-radar output is only in the layout the job asked for. For the download ZIP, walk `output/` and
 add every `.kmz` with its relative path.
 
+**Inside a KMZ** (what the map preview relies on; seen in `21e6292`): one `.kml` and, in a multi-radar KMZ, the legend
+`leyenda.png` (a `ScreenOverlay`). Every `Placemark` has `<visibility>0</visibility>` (Google Earth opens them
+unticked), so visibility does not tell what to draw. A single-radar KMZ has one placemark at `Document` level. A
+multi-radar KMZ has the same coverage broken down in top-level folders (`monoradar`, `unica`, `multiradar-directa`,
+`multiradar-inversa`, `multiradar-union`); the result is `multiradar-union`, one placemark per number of radars
+(`1-140`: covered by at least one, `2-140`: by at least two…). The preview draws that folder when there is one and
+everything otherwise, so a renamed folder only makes it draw overlapping layers, not fail.
+
 Sizes seen (10 real sensors, `-s 0,400,10 -1 -2`, cold cache, 45 s on 4 cores): `output/` 50 MB (MULTI 40 MB,
 since each multi-radar KMZ carries the single-radar folder with `-1`), cache 57 MB.
 

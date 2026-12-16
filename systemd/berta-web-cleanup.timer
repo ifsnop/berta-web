@@ -1,0 +1,13 @@
+# Runs berta-web-cleanup.service once a day.
+# Install: cp systemd/berta-web-cleanup.* /etc/systemd/system/ && systemctl enable --now berta-web-cleanup.timer
+
+[Unit]
+Description=berta-web daily cleanup
+
+[Timer]
+OnCalendar=*-*-* 04:30
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

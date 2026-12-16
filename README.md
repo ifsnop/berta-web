@@ -10,8 +10,8 @@ SASSC/PREDICT radar definitions and screenings, and download collections of KMZ 
   back to the SASSC data at any time.
 - No database and no build step: PHP, JavaScript ES modules and files on disk.
 
-**Status**: phases 1 (queue and worker), 2 (interface with the SASSC sensors) and 3 (projects: ranges, renames,
-reset) and 4 (screening uploads) are done; the KMZ preview and the cleanup are next ([plan](docs/PLAN.md)).
+**Status**: all five phases are done: 1 (queue and worker), 2 (interface with the SASSC sensors), 3 (projects: ranges, renames,
+reset), 4 (screening uploads) and 5 (KMZ preview on the map, daily cleanup, installation) ([plan](docs/PLAN.md)).
 
 ## Documentation
 

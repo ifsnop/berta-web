@@ -105,4 +105,9 @@ final class Config
     {
         return (int) $this->get($key);
     }
+
+    public function float(string $key): float
+    {
+        return (float) $this->get($key);
+    }
 }
