@@ -209,7 +209,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - `tests/test_projects.php` (61 checks, with calculations) and the project part of `tests/test_api.php` cover these
   criteria; the interface was driven in a headless browser against `radar_db`.
 
-## Phase 4 — Uploading v2 screenings
+## Phase 4 — Uploading v2 screenings — done
 
 ### Tasks
 
@@ -222,6 +222,10 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 3. If the name already exists in the project → 409 with the name; the interface asks and repeats with
    `&replace=1`. If it matches a SASSC sensor, it is uploaded and hides it (the interface says so).
 4. Move `<name>.rdb` and `<name>.scr` from the temporary directory to `sensors/` (the `.scr` first).
+5. Interface: "Subir screening" button in projects. The page refuses a file over `upload_max_bytes` (from
+   `api/config.php`: the smallest of `upload_max_mb` and PHP's limits) before sending it. BERTA's message names the
+   user's file, not the temporary path. Real screenings are about 8 MB: PHP's default limit (2 MB) is too small,
+   so the development server needs `-d upload_max_filesize=50M -d post_max_size=55M`.
 
 ### Acceptance criteria
 
@@ -229,6 +233,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   project, and it can be calculated.
 - A version 1 screening (e.g. `barajas.scr`) or one with a malformed obstacle is rejected with BERTA's message and
   leaves no files.
+- `tests/test_upload.php` (28 checks, through HTTP multipart): both criteria, 409 and `replace=1`, a `Site` that
+  hides a SASSC sensor (also `…-PSR`), 413, and a calculation with the uploaded sensors.
 
 ## Phase 5 — Improvements and installation
 

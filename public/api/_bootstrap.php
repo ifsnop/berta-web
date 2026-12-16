@@ -42,7 +42,7 @@ function handle(array $handlers): never
         $result = $handlers[$method]($app);
         respond($result['body'] ?? $result, $result['status'] ?? 200);
     } catch (InvalidRequest $e) {
-        respond(['error' => $e->getMessage()], $e->httpStatus);
+        respond(['error' => $e->getMessage()] + $e->details, $e->httpStatus);
     } catch (BertaError $e) {
         respond(['error' => 'BERTA: ' . $e->getMessage()], 502);
     } catch (Throwable $e) {

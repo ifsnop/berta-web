@@ -11,7 +11,7 @@ SASSC/PREDICT radar definitions and screenings, and download collections of KMZ 
 - No database and no build step: PHP, JavaScript ES modules and files on disk.
 
 **Status**: phases 1 (queue and worker), 2 (interface with the SASSC sensors) and 3 (projects: ranges, renames,
-reset) are done; screening uploads and the cleanup are next ([plan](docs/PLAN.md)).
+reset) and 4 (screening uploads) are done; the KMZ preview and the cleanup are next ([plan](docs/PLAN.md)).
 
 ## Documentation
 
@@ -33,7 +33,7 @@ Requires PHP ≥ 8.3 with the `zip`, `mbstring`, `zlib`, `pcntl` and `posix` ext
 ```
 cp config.example.php config.php        # set 'sassc'
 php bin/berta-worker.php &
-php -S 127.0.0.1:8080 -t public
+php -d upload_max_filesize=50M -d post_max_size=55M -S 127.0.0.1:8080 -t public
 ```
 
 For a server (nginx, PHP-FPM, systemd), see [docs/INSTALL.md](docs/INSTALL.md).

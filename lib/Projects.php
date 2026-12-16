@@ -16,6 +16,7 @@ final class Projects
     public function __construct(
         private readonly Paths $paths,
         private readonly Sensors $sensors,
+        private readonly Berta $berta,
     ) {
     }
 
@@ -185,6 +186,52 @@ final class Projects
             }
             return $meta;
         });
+    }
+
+    /**
+     * Adds a sensor from a v2 screening (PLAN phase 4). BERTA validates the whole file and writes the .rdb and .scr
+     * into a temporary directory under data/tmp (same file system), which are then renamed into the project,
+     * screening first. Nothing is left behind if BERTA rejects the file.
+     *
+     * @param string $file the uploaded file (it is not changed)
+     * @param string $fileName its name on the user's computer, for messages
+     * @param bool $replace whether a project sensor with the same name may be replaced
+     * @return array{name: string, hides: ?string, replaced: bool}
+     */
+    public function uploadScreening(string $project, string $file, string $fileName, bool $replace): array
+    {
+        $this->requireProject($project);
+        $staging = $this->paths->tmp() . '/upload-' . bin2hex(random_bytes(6));
+        mkdir($staging, 0775, true);
+        try {
+            try {
+                $sensor = $this->berta->importScreening($file, $staging);
+            } catch (BertaError $e) {
+                throw new InvalidRequest(str_replace($file, $fileName, $e->getMessage()), 422);
+            }
+            $name = (string) $sensor['nombre'];
+            if (!Names::isValid($name) || !is_file("$staging/$name.rdb") || !is_file("$staging/$name.scr")) {
+                throw new InvalidRequest("The screening's Site gives the sensor name '$name', which is not valid here", 422);
+            }
+            $dir = $this->paths->project($project) . '/sensors';
+            $own = array_filter($this->sensors->forProject($project), static fn (array $s): bool => 'sassc' !== $s['origin']);
+            $exists = file_exists("$dir/$name.rdb") || isset($own[$name]);
+            if ($exists && !$replace) {
+                throw new InvalidRequest("The project already has a sensor called '$name'", 409, ['name' => $name]);
+            }
+            $sassc = $this->sensors->sassc();
+            if (!@rename("$staging/$name.scr", "$dir/$name.scr") || !@rename("$staging/$name.rdb", "$dir/$name.rdb")) {
+                throw new \RuntimeException("Cannot move the sensor '$name' into the project");
+            }
+            $this->changeMeta($project, function (array $meta) use ($name, $fileName): array {
+                $meta['sensors'][$name] = ['origin' => 'uploaded', 'file' => mb_substr(basename($fileName), 0, 200),
+                    'uploaded' => self::now()];
+                return $meta;
+            });
+            return ['name' => $name, 'hides' => isset($sassc[$name]) ? $name : null, 'replaced' => $exists];
+        } finally {
+            Files::deleteTree($staging);
+        }
     }
 
     /** Deletes a project sensor (its .rdb and screening). A SASSC sensor it hid shows again. */

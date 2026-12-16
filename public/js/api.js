@@ -9,7 +9,9 @@ export class ApiError extends Error {
 
 async function request(method, path, body) {
   const options = { method, headers: { Accept: 'application/json' } };
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    options.body = body; // the browser sets the multipart Content-Type
+  } else if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
@@ -26,7 +28,9 @@ async function request(method, path, body) {
     // not JSON: handled below
   }
   if (!response.ok) {
-    throw new ApiError(data && data.error ? data.error : `Error ${response.status}`, response.status);
+    const error = new ApiError(data && data.error ? data.error : `Error ${response.status}`, response.status);
+    error.data = data;
+    throw error;
   }
   return data;
 }
@@ -46,6 +50,11 @@ export const api = {
   deleteProject: (project) => request('DELETE', `projects.php?p=${encodeURIComponent(project)}`),
   setRange: (project, sensor, rangeNm) => request('PATCH', sensorPath(project, sensor), { range_nm: rangeNm }),
   renameSensor: (project, sensor, name) => request('PATCH', sensorPath(project, sensor), { name }),
+  uploadScreening: (project, file, replace = false) => {
+    const form = new FormData();
+    form.append('screening', file);
+    return request('POST', `sensors.php?p=${encodeURIComponent(project)}${replace ? '&replace=1' : ''}`, form);
+  },
   deleteSensor: (project, sensor) => request('DELETE', sensorPath(project, sensor)),
   zipUrl: (id) => `api/download.php?id=${encodeURIComponent(id)}`,
   fileUrl: (id, path) => `api/download.php?id=${encodeURIComponent(id)}&f=${encodeURIComponent(path)}`,

@@ -182,7 +182,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 
 | Method and path | Use |
 |---|---|
-| `GET  api/config.php` | Settings the interface needs: default steps and grouping, polling interval, maximum level. |
+| `GET  api/config.php` | Settings the interface needs: default steps and grouping, polling interval, maximum level, maximum upload size. |
 | `GET  api/projects.php` | List of projects: `SASSC` first (`readonly: true`), then the projects by name. |
 | `POST api/projects.php` | Create `{name, description}`. |
 | `PATCH api/projects.php?p=` | Rename / change the description. |
@@ -191,7 +191,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, range, origin, whether it hides a SASSC sensor, whether its screening exists. |
 | `PATCH api/sensors.php?p=&s=` | `{range_nm}` changes the range (a SASSC sensor is copied into the project first); `{name}` renames a project sensor's `.rdb`. Answers with the new sensor list. |
 | `DELETE api/sensors.php?p=&s=` | Delete a project sensor (a SASSC one it hid shows again). Answers with the new sensor list. |
-| `POST api/sensors.php?p=` (multipart) | Upload a v2 screening. |
+| `POST api/sensors.php?p=[&replace=1]` (multipart, field `screening`) | Upload a v2 screening: 201 `{name, hides, replaced, sensors}`; 409 `{error, name}` if the project has that sensor (repeat with `replace=1`); 422 with BERTA's message if it rejects the file; 413 if too large. |
 | `GET  api/jobs.php` | List and state of the jobs. |
 | `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, grouping}`. |
 | `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |

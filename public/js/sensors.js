@@ -21,6 +21,14 @@ export class SensorPicker {
     this.#createMap();
     document.getElementById('sensor-filter').addEventListener('input', (e) => this.#filter(e.target.value));
     document.getElementById('sensor-clear').addEventListener('click', () => this.table.deselectRow());
+    this.uploadMax = Infinity; // set by app.js from api/config.php
+    const file = document.getElementById('sensor-upload-file');
+    document.getElementById('sensor-upload').addEventListener('click', () => file.click());
+    file.addEventListener('change', () => {
+      if (file.files.length) {
+        this.#upload(file.files[0]).finally(() => { file.value = ''; });
+      }
+    });
   }
 
   /** Shows a project's sensors (from api/sensors.php). The selection keeps the names that still exist. */
@@ -31,6 +39,7 @@ export class SensorPicker {
     if (readonly !== this.readonly) {
       this.readonly = readonly;
       this.table.getColumn('actions')[readonly ? 'hide' : 'show']();
+      document.getElementById('sensor-upload').classList.toggle('d-none', readonly);
       this.table.redraw(true); // fitColumns does not lay the columns out again by itself
     }
     const previous = new Set(this.selected());
@@ -232,6 +241,51 @@ export class SensorPicker {
       } catch (e) {
         notify(e.message);
       }
+    }
+  }
+
+  async #upload(file) {
+    if (file.size > this.uploadMax) {
+      notify(`${file.name} ocupa ${formatNumber(Math.ceil(file.size / 1048576))} MB; el máximo es ${formatNumber(Math.floor(this.uploadMax / 1048576))} MB.`);
+      return;
+    }
+    const button = document.getElementById('sensor-upload');
+    const project = this.project;
+    button.disabled = true;
+    button.textContent = 'Comprobando…';
+    try {
+      let answer;
+      try {
+        answer = await api.uploadScreening(project, file);
+      } catch (e) {
+        if (e.status !== 409 || !e.data?.name) {
+          throw e;
+        }
+        const replace = await dialog({
+          title: `Sustituir ${e.data.name}`,
+          message: `El proyecto ya tiene un sensor ${e.data.name}. Si sigues, se sustituye por el de ${file.name}. Los trabajos ya lanzados no cambian.`,
+          confirm: 'Sustituir',
+          danger: true,
+        });
+        if (!replace) {
+          return;
+        }
+        answer = await api.uploadScreening(project, file, true);
+      }
+      if (project === this.project) {
+        await this.load(answer.sensors);
+        this.table.selectRow(answer.name);
+        this.#filter('');
+        document.getElementById('sensor-filter').value = answer.name;
+        this.#filter(answer.name);
+      }
+      notify(`Sensor ${answer.name} ${answer.replaced ? 'sustituido en' : 'añadido a'} ${project}`
+        + (answer.hides ? `; sustituye al ${answer.hides} de SASSC.` : '.'), 'success');
+    } catch (e) {
+      notify(e.status === 422 ? `${file.name} no es un screening válido: ${e.message}` : e.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Subir screening';
     }
   }
 

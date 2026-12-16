@@ -37,6 +37,9 @@
             <input type="search" class="form-control form-control-sm w-auto" id="sensor-filter"
                    placeholder="Filtrar por nombre o tipo" aria-label="Filtrar sensores">
             <button type="button" class="btn btn-sm btn-outline-secondary" id="sensor-clear">Quitar selección</button>
+            <button type="button" class="btn btn-sm btn-outline-primary d-none" id="sensor-upload"
+                    title="Añade un sensor al proyecto a partir de un screening versión 2">Subir screening</button>
+            <input type="file" class="d-none" id="sensor-upload-file" accept=".scr,.txt,text/plain">
             <div class="w-100 small text-body-secondary" id="project-info"></div>
           </div>
           <div class="card-body">

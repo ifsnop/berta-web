@@ -17,6 +17,7 @@ async function start() {
   }
   const jobs = new JobList(config.poll_ms);
   const picker = new SensorPicker((names) => form.setSensors(names));
+  picker.uploadMax = config.upload_max_bytes;
   const showSensors = async () => {
     try {
       await picker.load(await api.sensors(bar.current), bar.current, bar.readonly);

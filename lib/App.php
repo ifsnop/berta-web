@@ -21,7 +21,7 @@ final class App
         $this->berta = new Berta($config);
         $this->sensors = new Sensors($config, $this->berta, $this->paths);
         $this->queue = new Queue($config, $this->paths, $this->sensors);
-        $this->projects = new Projects($this->paths, $this->sensors);
+        $this->projects = new Projects($this->paths, $this->sensors, $this->berta);
     }
 
     public static function fromConfig(?string $file = null): self

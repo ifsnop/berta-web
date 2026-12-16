@@ -27,7 +27,8 @@ Non-negotiable:
   in `docs/BERTA-INTERFACE.md` §1.
 - English for everything in this project: documentation (`docs/`, README, this file, commit messages, plans written
   for BERTA), code, identifiers, file names and comments. Only the interface texts are in Spanish.
-- Development with `php -S 127.0.0.1:8080 -t public`; production with nginx + PHP-FPM.
+- Development with `php -S 127.0.0.1:8080 -t public` (with `-d upload_max_filesize=50M -d post_max_size=55M`: real
+  screenings are about 8 MB and PHP accepts 2 MB by default); production with nginx + PHP-FPM.
 
 Getting started:
 
@@ -36,7 +37,7 @@ git submodule update --init
 (cd berta && composer install --no-dev)
 cp config.example.php config.php     # once it exists (phase 1)
 php bin/berta-worker.php &           # once it exists (phase 1)
-php -S 127.0.0.1:8080 -t public
+php -d upload_max_filesize=50M -d post_max_size=55M -S 127.0.0.1:8080 -t public
 ```
 
 Tests: `php tests/run.php` (from phase 1 on). BERTA has its own:
