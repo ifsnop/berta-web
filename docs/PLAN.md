@@ -258,6 +258,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   selected sensors are never hidden by them (owner's request, 2026-12-16). `tests/test_sensors.php`, and
   `kind`, `usage` and `usage_group` in `tests/test_api.php`.
 - Old jobs are never deleted automatically (owner's decision, 2026-12-16; phase 5, item 2).
+- SASSC screenings are never copied into a project (owner's decision, 2026-12-16; phase 3, item 3).
+  `bin/remove-copied-screenings.php` removes the copies that earlier versions made (`tests/test_remove_copied_screenings.php`).
 
 ## Conventions
 

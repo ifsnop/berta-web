@@ -177,3 +177,14 @@ sudo systemctl restart berta-worker@1
 
 Restarting the worker cancels the job it is running ("detenido al parar el servicio de cálculo"); it can be
 relaunched from the interface.
+
+### From a version before f507297
+
+Earlier versions copied the SASSC screening into the project when a SASSC sensor's range was changed. Screenings
+are not the user's to change, so they are no longer copied; remove the old copies once (each is removed only if it
+is identical to the SASSC screening, after its `.rdb` is pointed at the SASSC file; uploaded screenings stay):
+
+```
+sudo -u berta php bin/remove-copied-screenings.php --dry-run
+sudo -u berta php bin/remove-copied-screenings.php
+```

@@ -266,6 +266,51 @@ final class Projects
         });
     }
 
+    /**
+     * Removes the SASSC screenings that earlier versions copied into the project when a SASSC sensor's range changed
+     * (before f507297). For each such sensor (origin 'sassc' in project.json) whose project .scr is byte for byte
+     * the SASSC screening of the same .rdb, the .rdb is rewritten to name the SASSC screening by its absolute path,
+     * and only then the copy is deleted. Uploaded screenings, and copies that differ from SASSC's, are left alone.
+     *
+     * @return list<array{sensor: string, action: string, detail: string}> one entry per project .rdb with its own .scr
+     */
+    public function removeCopiedScreenings(string $project, bool $dryRun = false): array
+    {
+        $this->requireProject($project);
+        $dir = $this->paths->project($project) . '/sensors';
+        $origins = (array) (Files::readJson($this->paths->project($project) . '/project.json')['sensors'] ?? []);
+        $sasscByBase = [];
+        foreach ($this->sensors->sassc() as $s) {
+            $sasscByBase[$s['base']] ??= $s;
+        }
+        $report = [];
+        foreach ($this->sensors->forProject($project) as $sensor) {
+            $base = (string) $sensor['base'];
+            if ('sassc' === $sensor['origin'] || isset($report[$base]) || null === ($own = self::ownScreening($sensor, $dir))) {
+                continue; // a SASSC sensor, the x-psr of an .rdb already seen, or no screening of its own
+            }
+            $entry = ['sensor' => $base, 'action' => 'kept'];
+            $source = $sasscByBase[$base] ?? null;
+            if ('sassc' !== ($origins[$base]['origin'] ?? null)) {
+                $entry['detail'] = 'uploaded screening: the project\'s own';
+            } elseif (null === $source || !($source['screening_existe'] ?? false)) {
+                $entry['detail'] = 'copied from SASSC, but SASSC no longer has this sensor or its screening';
+            } elseif (sha1_file($own) !== sha1_file((string) $source['screening'])) {
+                $entry['detail'] = 'differs from the SASSC screening ' . $source['screening'];
+            } else {
+                $entry['action'] = $dryRun ? 'would remove' : 'removed';
+                $entry['detail'] = basename($own) . ' → ' . $source['screening'];
+                if (!$dryRun) {
+                    $rdb = "$dir/$base.rdb";
+                    Files::writeAtomic($rdb, Rdb::set($this->read($rdb), Rdb::SCREENING, (string) $source['screening']));
+                    @unlink($own);
+                }
+            }
+            $report[$base] = $entry;
+        }
+        return array_values($report);
+    }
+
     /** @return array<string, mixed>|null */
     public function meta(string $name, bool $required = true): ?array
     {
