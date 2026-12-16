@@ -18,7 +18,7 @@ async function start() {
   }
   const picker = new SensorPicker((names) => form.setSensors(names));
   const preview = new KmzPreview(picker.map);
-  const jobs = new JobList(config.poll_ms, (url, title) => preview.show(url, title));
+  const jobs = new JobList(config.poll_ms, (url, title) => preview.show(url, title), config.old_job_days);
   picker.uploadMax = config.upload_max_bytes;
   const showSensors = async () => {
     try {

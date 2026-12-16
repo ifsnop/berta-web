@@ -1,6 +1,7 @@
 <?php
-// Daily cleanup: ended jobs older than retention_days, BERTA's cache above cache_max_gb (least recently used files
-// first), and temporary leftovers older than a day. Run by systemd/berta-web-cleanup.timer.
+// Daily cleanup: BERTA's cache above cache_max_gb (least recently used files first) and temporary leftovers older
+// than a day. Run by systemd/berta-web-cleanup.timer. It never deletes jobs or projects: it only reports the jobs
+// that ended more than old_job_days ago, which a person deletes from the interface after confirming.
 //
 //   php bin/berta-web-cleanup.php [--dry-run]
 //
@@ -29,8 +30,8 @@ try {
 
 $verb = $dryRun ? 'would delete' : 'deleted';
 $mb = static fn (int $bytes): string => number_format($bytes / 1048576, 1) . ' MB';
-printf("%s%s %d job(s) older than %d days%s\n", $dryRun ? '[dry run] ' : '', $verb, count($report['jobs']),
-    $app->config->int('retention_days'), $report['jobs'] ? ': ' . implode(' ', $report['jobs']) : '');
+printf("%d ended job(s) older than %d days, kept: they are deleted from the interface, after confirming%s\n",
+    count($report['old_jobs']), $app->config->int('old_job_days'), $report['old_jobs'] ? ': ' . implode(' ', $report['old_jobs']) : '');
 printf("%s%s %d cache file(s), %s; cache now %s (limit %s GB)\n", $dryRun ? '[dry run] ' : '', $verb,
     $report['cache_files'], $mb($report['cache_bytes_freed']), $mb($report['cache_bytes']), $app->config->float('cache_max_gb'));
 printf("%s%s %d temporary leftover(s)%s\n", $dryRun ? '[dry run] ' : '', $verb, count($report['tmp']),

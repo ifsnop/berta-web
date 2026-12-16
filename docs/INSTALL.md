@@ -64,7 +64,8 @@ sudo editor config.php
 | `sassc` | The SASSC directory: `/home/dtorres/radar_db`. |
 | `data` | `data` (inside `/opt/berta-web`) or another directory owned by `berta`, on one file system. |
 | `php` | `null`: the PHP CLI next to the running PHP (`/usr/bin/php`). Set a path only if that is not the CLI. |
-| `retention_days`, `cache_max_gb`, `upload_max_mb` | Cleanup and upload limits (defaults: 30 days, 5 GB, 50 MB). |
+| `old_job_days` | Ended jobs older than this (default 30) are offered for deletion in the interface; nothing is deleted without confirmation. 0 turns the notice off. |
+| `cache_max_gb`, `upload_max_mb` | Cache and upload limits (defaults: 5 GB, 50 MB). |
 
 Paths are absolute or relative to `/opt/berta-web`.
 
@@ -138,9 +139,10 @@ One worker is enough: each job already uses every core.
 
 ### Daily cleanup
 
-Deletes jobs that ended more than `retention_days` ago, trims BERTA's cache when it goes over `cache_max_gb` (least
-recently used files first) and removes temporary leftovers older than a day. Queued and running jobs are never
-touched, nor is the SASSC directory.
+Trims BERTA's cache when it goes over `cache_max_gb` (least recently used files first: it only costs recomputing)
+and removes temporary leftovers older than a day. **It never deletes jobs or projects**, nor touches the SASSC
+directory. It only reports in its log the jobs that ended more than `old_job_days` ago; they are deleted from the
+interface ("Trabajos" → "Revisar y borrar…"), after confirming.
 
 ```
 sudo cp systemd/berta-web-cleanup.service systemd/berta-web-cleanup.timer /etc/systemd/system/
@@ -148,6 +150,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now berta-web-cleanup.timer
 systemctl list-timers berta-web-cleanup.timer
 sudo -u berta php bin/berta-web-cleanup.php --dry-run   # what it would delete now
+journalctl -u berta-web-cleanup                         # its reports
 ```
 
 ## 7. Check

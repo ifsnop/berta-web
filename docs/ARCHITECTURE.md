@@ -51,7 +51,7 @@ the web server restarts. Jobs can be queued at any time.
 
 ```
 berta-web/
-├── config.php                  paths (relative or absolute): berta, sassc, data; retention; number of workers
+├── config.php                  paths (relative or absolute): berta, sassc, data; old_job_days, cache_max_gb, upload_max_mb
 └── data/                       (outside git)
     ├── projects/<project>/
     │   ├── project.json        display name, description, dates, origin of each sensor
@@ -164,7 +164,7 @@ while there are queued or running jobs, and every 30 s otherwise. Polling is use
 because it does not hold a PHP process per open browser, works behind any proxy, and 2 s is enough for
 calculations that take minutes.
 
-### 5.4 Downloads and retention
+### 5.4 Downloads and old jobs
 
 - The user chooses, when creating the job, whether the single-radar output is grouped **by level**
   (`MONO/<level>/`) or **by sensor** (`MONO/<sensor>/`). berta-web passes that choice to BERTA (`--mono-layout`,
@@ -173,10 +173,14 @@ calculations that take minutes.
   KMZ files are already compressed). `&f=<path>` downloads a single KMZ.
 - A finished job may have no KMZ at all (levels without coverage); the interface says so instead of offering an
   empty ZIP.
-- `bin/berta-web-cleanup.php` (systemd timer, daily; `lib/Cleanup.php`) deletes ended jobs (finished, failed,
-  cancelled) older than `retention_days` (default 30, counted from when they ended; 0 = keep), the least recently
-  used cache files (latest of access and modification time) when the cache goes over `cache_max_gb` (down to 90 %;
-  0 = no limit), and temporary leftovers older than a day. `--dry-run` only reports.
+- **Nothing the user made is deleted automatically** (owner's decision, 2026-12-16): projects only with "Borrar"
+  and jobs only with "Borrar" or, for ended jobs older than `old_job_days` (default 30, counted from when they
+  ended; 0 = no notice), with the notice at the top of the job list: "Revisar y borrar…" shows the exact list and
+  deletes that list once the user confirms.
+- `bin/berta-web-cleanup.php` (systemd timer, daily; `lib/Cleanup.php`) deletes only what is not user data: the
+  least recently used cache files (latest of access and modification time) when the cache goes over `cache_max_gb`
+  (down to 90 %; 0 = no limit), and temporary leftovers older than a day. It reports the old jobs in its log.
+  `--dry-run` only reports.
 
 ## 6. API
 

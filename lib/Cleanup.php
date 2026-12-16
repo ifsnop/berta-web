@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace BertaWeb;
 
 /**
- * Daily cleanup (PLAN phase 5): ended jobs past retention_days, BERTA's cache above cache_max_gb, and temporary
- * leftovers (unsent ZIPs, upload staging, half-built jobs and projects) older than a day. The SASSC directory is
- * never touched; neither are queued or running jobs.
+ * Daily cleanup (PLAN phase 5): BERTA's cache above cache_max_gb and temporary leftovers (unsent ZIPs, upload
+ * staging, half-built jobs and projects) older than a day. It never deletes a job or a project: the owner decided
+ * that results are only deleted by a person, after confirming (the interface offers the jobs older than
+ * old_job_days). It only reports those old jobs. The SASSC directory is never touched.
  */
 final class Cleanup
 {
@@ -25,40 +26,36 @@ final class Cleanup
     /**
      * @param int $now Unix time (tests pass their own)
      * @param bool $dryRun count what would go, delete nothing
-     * @return array{jobs: list<string>, cache_files: int, cache_bytes_freed: int, cache_bytes: int, tmp: list<string>}
+     * @return array{old_jobs: list<string>, cache_files: int, cache_bytes_freed: int, cache_bytes: int, tmp: list<string>}
      */
     public function run(int $now, bool $dryRun = false): array
     {
-        return ['jobs' => $this->jobs($now, $dryRun)] + $this->cache($dryRun) + ['tmp' => $this->leftovers($now, $dryRun)];
+        return ['old_jobs' => $this->oldJobs($now)] + $this->cache($dryRun) + ['tmp' => $this->leftovers($now, $dryRun)];
     }
 
-    /** @return list<string> ids of the jobs deleted */
-    private function jobs(int $now, bool $dryRun): array
+    /**
+     * Ended jobs (finished, failed, cancelled) that ended more than old_job_days ago. Only listed, never deleted here.
+     *
+     * @return list<string> ids
+     */
+    public function oldJobs(int $now): array
     {
-        $days = $this->config->int('retention_days');
+        $days = $this->config->int('old_job_days');
         if ($days <= 0) {
             return [];
         }
-        $deleted = [];
+        $old = [];
         foreach ($this->queue->all() as ['job' => $job, 'status' => $status]) {
             if (!in_array($status['state'] ?? null, Queue::FINAL_STATES, true)) {
                 continue;
             }
             $ended = strtotime((string) ($status['finished'] ?? $job['created'] ?? '')) ?: null;
-            if (null === $ended || $now - $ended < $days * 86400) {
-                continue;
+            if (null !== $ended && $now - $ended >= $days * 86400) {
+                $old[] = $job['id'];
             }
-            if (!$dryRun) {
-                try {
-                    $this->queue->delete($job['id']);
-                } catch (InvalidRequest) {
-                    continue; // relaunched or still marked: leave it
-                }
-            }
-            $deleted[] = $job['id'];
         }
-        sort($deleted);
-        return $deleted;
+        sort($old);
+        return $old;
     }
 
     /**

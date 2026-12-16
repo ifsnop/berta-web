@@ -49,6 +49,11 @@
   height: auto;
 }
 
+.dialog-items {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
 .job-progress {
   height: 0.6rem;
 }

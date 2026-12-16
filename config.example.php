@@ -12,7 +12,7 @@ return [
     'php'              => null,                      // PHP CLI that runs BERTA; null = this PHP (PHP_BINDIR/php under PHP-FPM)
     'default_steps'    => '0,400,10',                // flight levels: min,max,step
     'default_grouping' => 'level',                   // single-radar output: 'level' or 'sensor'
-    'retention_days'   => 30,                        // finished jobs older than this are deleted
+    'old_job_days'     => 30,                        // ended jobs older than this are offered for deletion (never automatic)
     'cache_max_gb'     => 5,                         // the cleanup trims BERTA's cache above this size
     'poll_ms'          => 2000,                      // progress polling interval in the browser
     'upload_max_mb'    => 50,                        // maximum size of an uploaded screening

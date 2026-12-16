@@ -31,13 +31,14 @@ function build() {
  * @param {object} options
  * @param {string} options.title
  * @param {string} [options.message] plain text above the fields
+ * @param {string[]} [options.items] plain-text lines shown as a scrollable list under the message
  * @param {{name: string, label: string, value?: string, help?: string, pattern?: string, required?: boolean}[]} [options.fields]
  * @param {string} options.confirm text of the main button
  * @param {string} [options.dismiss] text of the button that closes without doing anything
  * @param {boolean} [options.danger] red main button
  * @param {function(object): (string|null)} [options.validate] returns a problem to show, or null
  */
-export function dialog({ title, message = '', fields = [], confirm, dismiss = 'Cancelar', danger = false, validate = () => null }) {
+export function dialog({ title, message = '', items = [], fields = [], confirm, dismiss = 'Cancelar', danger = false, validate = () => null }) {
   modal = modal || build();
   const { root, instance } = modal;
   const form = root.querySelector('form');
@@ -53,6 +54,16 @@ export function dialog({ title, message = '', fields = [], confirm, dismiss = 'C
     p.className = fields.length ? 'mb-3' : 'mb-0';
     p.textContent = message;
     body.append(p);
+  }
+  if (items.length) {
+    const list = document.createElement('ul');
+    list.className = 'small border rounded py-2 mb-0 dialog-items';
+    for (const text of items) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.append(li);
+    }
+    body.append(list);
   }
   const inputs = {};
   for (const f of fields) {

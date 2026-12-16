@@ -27,10 +27,10 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
        'berta'          => 'berta/main.php',     // relative to the berta-web root, or absolute
        'sassc'          => '/home/dtorres/radar_db', // read-only; .rdb at depth 1 or 2 (production data)
        'data'           => 'data',               // projects/, jobs/, cache/, tmp/
-       'php'            => PHP_BINARY,
+       'php'            => null,                 // PHP CLI for BERTA; null = PHP_BINDIR/php
        'default_steps'  => '0,400,10',
        'default_grouping' => 'level',          // single-radar output: 'level' or 'sensor'
-       'retention_days' => 30,
+       'old_job_days'   => 30,                   // ended jobs older than this are offered for deletion
        'cache_max_gb'   => 5,
        'poll_ms'        => 2000,                 // progress polling interval in the browser
    ];
@@ -240,9 +240,11 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 
 1. Preview of a KMZ on the map: JSZip + `@tmcw/togeojson` (copied into `vendor/`). Done: "ver en el mapa" in each
    job's KMZ list draws the KMZ with its colours and legend on the sensor map.
-2. `bin/berta-web-cleanup.php` (done, `tests/test_cleanup.php`): deletes finished, failed or cancelled jobs older
-   than `retention_days`, the least recently used files in `data/cache/` when it goes over `cache_max_gb`, and
-   temporary leftovers older than a day.
+2. `bin/berta-web-cleanup.php` (done, `tests/test_cleanup.php`): deletes the least recently used files in
+   `data/cache/` when it goes over `cache_max_gb`, and temporary leftovers older than a day. **It never deletes jobs
+   or projects** (owner's decision, 2026-12-16: nothing older than 30 days goes without confirmation): it only
+   reports the jobs that ended more than `old_job_days` ago. The job list shows a notice with those jobs, and
+   "Revisar y borrar…" lists them and deletes exactly that list once the user confirms.
 3. `systemd/berta-worker@.service` (done: service user, `Restart=always`, `KillMode=mixed`, `TimeoutStopSec=30`) and
    `systemd/berta-web-cleanup.{service,timer}` (done, daily at 04:30).
 4. `docs/INSTALL.md` (done, with the cleanup timer): nginx + PHP-FPM (`root …/public`, `location /api/` to PHP-FPM, block access to everything

@@ -1,5 +1,8 @@
 // Job list: state, progress, levels in progress, time left, and the actions on each job. Polls api/jobs.php every
 // poll_ms while a job is queued or running, and every 30 s otherwise.
+//
+// Jobs are never deleted automatically (owner's decision): ended jobs older than old_job_days are offered for
+// deletion in a notice at the top of the list, and go only after the user confirms the exact list.
 
 import { api, notify, formatNumber, formatLevel } from './api.js';
 import { dialog } from './dialog.js';
@@ -18,9 +21,11 @@ export class JobList {
   /**
    * @param {number} pollMs
    * @param {function(string, string): Promise<void>} onPreview shows a KMZ (url, title) on the map
+   * @param {number} oldJobDays ended jobs older than this are offered for deletion (0: never)
    */
-  constructor(pollMs, onPreview) {
+  constructor(pollMs, onPreview, oldJobDays = 0) {
     this.pollMs = pollMs;
+    this.oldJobDays = oldJobDays;
     this.onPreview = onPreview;
     this.list = document.getElementById('jobs-list');
     this.expanded = new Set();
@@ -47,6 +52,10 @@ export class JobList {
     if (!jobs.length) {
       this.list.append(el('div', 'list-group-item text-body-secondary small', 'Todavía no hay trabajos.'));
       return;
+    }
+    const old = this.#oldJobs(jobs);
+    if (old.length) {
+      this.list.append(this.#oldNotice(old));
     }
     for (const { job, status } of jobs) {
       this.list.append(this.#item(job, status));
@@ -98,6 +107,59 @@ export class JobList {
       item.append(kmzList(job.id, status.kmz, this.onPreview));
     }
     return item;
+  }
+
+  #oldJobs(jobs) {
+    if (!(this.oldJobDays > 0)) {
+      return [];
+    }
+    const limit = Date.now() - this.oldJobDays * 86400000;
+    return jobs.filter((j) => ENDED.includes(j.status.state) && endedAt(j) < limit);
+  }
+
+  #oldNotice(old) {
+    const bytes = old.reduce((t, j) => t + jobBytes(j.status), 0);
+    const box = el('div', 'list-group-item list-group-item-warning d-flex flex-wrap align-items-center gap-2 small');
+    box.append(el('span', 'me-auto',
+      `${formatNumber(old.length)} ${old.length === 1 ? 'trabajo terminó' : 'trabajos terminaron'} hace más de ${formatNumber(this.oldJobDays)} días`
+      + (bytes ? ` (${size(bytes)} de KMZ)` : '') + '. No se borran solos.'));
+    const button = el('button', 'btn btn-sm btn-outline-danger', 'Revisar y borrar…');
+    button.type = 'button';
+    button.addEventListener('click', () => this.#deleteOld(old));
+    box.append(button);
+    return box;
+  }
+
+  async #deleteOld(old) {
+    const ok = await dialog({
+      title: `Borrar ${formatNumber(old.length)} ${old.length === 1 ? 'trabajo antiguo' : 'trabajos antiguos'}`,
+      message: `Se borran estos trabajos, terminados hace más de ${formatNumber(this.oldJobDays)} días, con todos sus ficheros. No se puede deshacer. Los proyectos no se tocan.`,
+      items: old.map((j) => `${dateFormat.format(endedAt(j))} · ${STATES[j.status.state].label} · ${j.job.project} · ${sensorsText(j.job.sensors)}`
+        + (jobBytes(j.status) ? ` · ${size(jobBytes(j.status))}` : '')),
+      confirm: `Borrar ${formatNumber(old.length)}`,
+      danger: true,
+    });
+    if (!ok) {
+      return;
+    }
+    let deleted = 0;
+    const failed = [];
+    // Exactly the jobs the user saw and confirmed; the server deletes only ended jobs.
+    for (const { job } of old) {
+      try {
+        await api.removeJob(job.id);
+        deleted++;
+      } catch (e) {
+        if (e.status !== 404) { // already gone: fine
+          failed.push(`${job.id}: ${e.message}`);
+        }
+      }
+    }
+    notify(`${formatNumber(deleted)} ${deleted === 1 ? 'trabajo borrado' : 'trabajos borrados'}`, 'success');
+    if (failed.length) {
+      notify(`No se han podido borrar: ${failed.join('; ')}`);
+    }
+    this.refresh();
   }
 
   #actions(job, status) {
@@ -237,6 +299,17 @@ function duration(seconds) {
   }
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+const ENDED = ['finished', 'failed', 'cancelled'];
+
+/** When a job ended (or was created, for one that never started). */
+function endedAt({ job, status }) {
+  return new Date(status.finished || job.created);
+}
+
+function jobBytes(status) {
+  return (status.kmz || []).reduce((t, f) => t + f.size, 0);
 }
 
 function size(bytes) {

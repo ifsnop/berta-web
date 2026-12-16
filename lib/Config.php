@@ -19,7 +19,7 @@ final class Config
         'php'              => null,
         'default_steps'    => '0,400,10',
         'default_grouping' => 'level',
-        'retention_days'   => 30,
+        'old_job_days'     => 30,
         'cache_max_gb'     => 5,
         'poll_ms'          => 2000,
         'upload_max_mb'    => 50,
