@@ -57,7 +57,7 @@ berta-web/
     │   ├── project.json        display name, description, dates, origin of each sensor
     │   └── sensors/
     │       ├── <sensor>.rdb    the project's sensor definition
-    │       └── <sensor>.scr    its screening (uploaded, or copied from SASSC when the range changes)
+    │       └── <sensor>.scr    its screening, only for an uploaded sensor (SASSC screenings are never copied)
     ├── jobs/
     │   ├── queue/<id>          empty marker; id = UTC date + random (order = FIFO)
     │   ├── running/<id>        marker of a job claimed by a worker
@@ -86,10 +86,10 @@ and hides the SASSC one. The `SASSC` pseudo-project (read-only) shows only the S
 
 | Action | Effect on disk |
 |---|---|
-| Change the range of a SASSC sensor | Copies its `.rdb` to `sensors/<name>.rdb` and its screening to `sensors/<name>.scr`, sets the new range in the copy and its `screening:` line to `"<name>.scr"`. Hides the original. |
+| Change the range of a SASSC sensor | Copies its `.rdb` to `sensors/<name>.rdb`, sets the new range in the copy and its `screening:` line to the SASSC screening's absolute path. **The screening is not copied**: a screening is not the user's to change, unlike an `.rdb` (owner's decision, 2026-12-16). Hides the original. |
 | Change the range of a project sensor | Rewrites its `.rdb`. |
 | Upload a v2 screening | BERTA validates it and generates the `.rdb`. The name comes from the screening's `Site` field. If it matches a SASSC sensor, it hides it. If it matches a project sensor, the interface asks for confirmation before replacing it. |
-| Rename a project sensor | Renames `.rdb` and `.scr` and updates the `screening:` line. If it was hiding a SASSC sensor, the original shows again. |
+| Rename a project sensor | Renames the `.rdb`; for an uploaded sensor, also its `.scr` and the `screening:` line (a SASSC screening stays where it is). If it was hiding a SASSC sensor, the original shows again. |
 | Delete / reset a project sensor | Deletes its files. If it was hiding a SASSC sensor, the original comes back. |
 | Reset the project | Deletes all of `sensors/`: the project is again the same as SASSC. |
 
@@ -118,9 +118,10 @@ When queuing, the API creates `jobs/<id>/input/radar_data.rbk/` with only the ch
 
 - SASSC sensor: symbolic link to its `.rdb` (the screening is resolved next to the real `.rdb`, or through its
   absolute path; see change D).
-- Project sensor: copy of the `.rdb` and hard link to the `.scr`. Sensors are never modified in place (a new one is
-  written and renamed over), so the hard link keeps the content even if the project changes while the job waits or
-  runs.
+- Project sensor: copy of the `.rdb`, plus a hard link to its `.scr` when the screening is the project's own
+  (uploaded). A SASSC sensor whose range was changed names the SASSC screening by its absolute path, which BERTA
+  reads in place, as for any SASSC sensor. Sensors are never modified in place (a new one is written and renamed
+  over), so the copy keeps the content even if the project changes while the job waits or runs.
 
 BERTA's single-radar cache fingerprint is the sha1 of the **content** of the `.rdb` and the `.scr`, not of their
 path: an unmodified sensor gives the same fingerprint in SASSC, in any project and in any job, and the cache is

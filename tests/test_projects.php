@@ -63,15 +63,16 @@ $sasscRange = $sensors->sassc()['barajas']['alcance_nm'];
 $jobBefore = $app->queue->enqueue($job); // queued before the change: must calculate with the SASSC range
 $projects->setRange('pruebas', 'barajas', 60);
 $dir = $app->paths->project('pruebas') . '/sensors';
-check(is_file("$dir/barajas.rdb") && is_file("$dir/barajas.scr"), 'SASSC sensor copied into the project');
-eq(sha1_file("$sassc/barajas.scr"), sha1_file("$dir/barajas.scr"), 'screening copied as is');
+check(is_file("$dir/barajas.rdb"), 'SASSC .rdb copied into the project');
+eq([], glob("$dir/*.scr"), 'its screening is not copied: screenings are not the user\'s to change');
 $original = file("$sassc/barajas.rdb");
 $copy = file("$dir/barajas.rdb");
 $changed = array_keys(array_diff_assoc($original, $copy));
 eq(2, count($changed), 'two lines changed (range and screening)');
 eq("secondaryMaximumRange: \"60\"\n", $copy[array_values(array_filter($changed, fn ($i) => str_contains($copy[$i], 'Range')))[0]],
     'secondary range set');
-check(str_contains(implode('', $copy), 'screening: "barajas.scr"'), 'screening line points to the copy');
+eq(realpath("$sassc/barajas.scr"), Rdb::get(implode('', $copy), Rdb::SCREENING), 'screening line: the SASSC screening, absolute');
+eq(realpath("$sassc/barajas.scr"), realpath((string) $sensors->forProject('pruebas')['barajas']['screening']), 'BERTA resolves it to the SASSC file');
 $s = $sensors->forProject('pruebas');
 eq(60, $s['barajas']['alcance_nm'], 'effective range 60');
 eq('sassc-modified', $s['barajas']['origin'], 'origin sassc-modified');
@@ -107,13 +108,16 @@ check(sha1_file($kmz($jobBefore)) !== sha1_file($kmz($jobAfter)), 'the new range
 eq(file_get_contents("$sassc/barajas.rdb"), file_get_contents($app->paths->job($jobBefore) . '/input/radar_data.rbk/barajas.rdb'),
     'the earlier job kept the SASSC sensor');
 check(!is_link($app->paths->job($jobAfter) . '/input/radar_data.rbk/barajas.rdb'), 'the later job has a copy of the project .rdb');
+eq([], glob($app->paths->job($jobAfter) . '/input/radar_data.rbk/*.scr'), 'and no copy of the SASSC screening');
 
 // Rename: x.rdb with a primary renames x and x-psr; the SASSC sensors show again.
 $projects->renameSensor('pruebas', 'paracuellos1-psr', 'para-nuevo');
 $s = $sensors->forProject('pruebas');
 check(isset($s['para-nuevo'], $s['para-nuevo-psr']), 'renamed: x and x-psr');
 eq('sassc', $s['paracuellos1']['origin'] ?? null, 'SASSC paracuellos1 shows again');
-check(str_contains((string) file_get_contents("$dir/para-nuevo.rdb"), 'screening: "para-nuevo.scr"'), 'screening line follows the rename');
+eq(realpath("$sassc/paracuellos1_EGM96_k.scr") ?: Rdb::get((string) file_get_contents("$sassc/paracuellos1.rdb"), Rdb::SCREENING),
+    Rdb::get((string) file_get_contents("$dir/para-nuevo.rdb"), Rdb::SCREENING), 'renamed copy still uses the SASSC screening');
+eq([], glob("$dir/*.scr"), 'renaming creates no screening');
 check(!file_exists("$dir/paracuellos1.rdb") && !file_exists("$dir/paracuellos1.scr"), 'old files gone');
 throws(fn () => $projects->renameSensor('pruebas', 'para-nuevo', 'barajas'), InvalidRequest::class, 'rename onto an existing sensor', 'already has');
 throws(fn () => $projects->renameSensor('pruebas', 'alcolea', 'x'), InvalidRequest::class, 'SASSC sensor cannot be renamed', 'SASSC');
@@ -134,8 +138,7 @@ check(is_file($app->paths->job($psrJob) . '/output/MONO/barajas-psr/barajas-psr-
 check(str_contains((string) file_get_contents($app->paths->job($psrJob) . '/log.txt'), 'N>'), "BERTA's N> warning on the duplicate name");
 
 // A project .rdb hides every sensor of the SASSC .rdb with the same name (no primary in the copy → no x-psr).
-copy("$dir/barajas.rdb", "$dir/paracuellos2.rdb");
-file_put_contents("$dir/paracuellos2.rdb", Rdb::set((string) file_get_contents("$dir/paracuellos2.rdb"), Rdb::SCREENING, 'barajas.scr'));
+copy("$dir/barajas.rdb", "$dir/paracuellos2.rdb"); // its screening line is SASSC's barajas screening
 $s = $sensors->forProject('pruebas');
 check(isset($s['paracuellos2']) && !isset($s['paracuellos2-psr']), "project x.rdb without primary hides SASSC's x-psr");
 unlink("$dir/paracuellos2.rdb");
@@ -144,6 +147,18 @@ unlink("$dir/paracuellos2.rdb");
 $projects->deleteSensor('pruebas', 'barajas');
 eq('sassc', $sensors->forProject('pruebas')['barajas']['origin'], 'deleted: SASSC barajas back');
 throws(fn () => $projects->deleteSensor('pruebas', 'alcolea'), InvalidRequest::class, 'SASSC sensor cannot be deleted', 'SASSC');
+
+// An uploaded screening is the project's own: renamed and deleted with its .rdb. SASSC screenings never are.
+$up = $projects->uploadScreening('pruebas', "$sassc/sesolles_EGM96_k.scr", 'sesolles.scr', false);
+eq(['exp_le_sesolles.scr'], array_map('basename', glob("$dir/*.scr")), 'upload: its screening in the project');
+$projects->renameSensor('pruebas', $up['name'], 'sesolles');
+eq(['sesolles.scr'], array_map('basename', glob("$dir/*.scr")), 'rename of an uploaded sensor renames its screening');
+eq('sesolles.scr', Rdb::get((string) file_get_contents("$dir/sesolles.rdb"), Rdb::SCREENING), 'and its screening line');
+$projects->deleteSensor('pruebas', 'sesolles');
+eq([], glob("$dir/*.scr"), 'delete of an uploaded sensor deletes its screening');
+$projects->setRange('pruebas', 'erillas', 60);
+$projects->deleteSensor('pruebas', 'erillas');
+check(is_file("$sassc/erillas.scr") || is_file((string) $sensors->sassc()['erillas']['screening']), 'deleting a modified SASSC sensor leaves the SASSC screening');
 
 // Reset: back to SASSC.
 $projects->setRange('pruebas', 'erillas', 50);

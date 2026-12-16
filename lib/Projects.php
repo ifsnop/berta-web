@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace BertaWeb;
 
 /**
- * Projects (ARCHITECTURE §4): projects/<name>/project.json and sensors/<base>.rdb + <base>.scr. The SASSC directory
- * is only ever read. Sensor files are never changed in place: a new file is written and renamed over the old one,
- * so a job's hard link keeps the content it was queued with.
+ * Projects (ARCHITECTURE §4): projects/<name>/project.json and sensors/<base>.rdb. The SASSC directory is only ever
+ * read. Sensor files are never changed in place: a new file is written and renamed over the old one, so a job's
+ * copy keeps the content it was queued with.
+ *
+ * Screenings are not the user's to change (owner's decision): a SASSC sensor brought into a project to change its
+ * range keeps using the SASSC screening, named by its absolute path in the project's .rdb, and is never copied.
+ * Only an uploaded screening is the project's own, as sensors/<base>.scr next to its .rdb.
  */
 final class Projects
 {
@@ -106,8 +110,9 @@ final class Projects
     }
 
     /**
-     * Changes a sensor's range. A SASSC sensor is first copied into the project (its .rdb and its screening); then
-     * only the range line changes: primaryMaximumRange for x-psr, secondaryMaximumRange for the rest.
+     * Changes a sensor's range. A SASSC sensor's .rdb is first copied into the project, with its screening line set
+     * to the SASSC screening's absolute path (the screening is not copied); then only the range line changes:
+     * primaryMaximumRange for x-psr, secondaryMaximumRange for the rest.
      */
     public function setRange(string $project, string $sensor, float $rangeNm): void
     {
@@ -125,7 +130,8 @@ final class Projects
                 throw new InvalidRequest("Sensor '$sensor' has no screening");
             }
             $content = $this->read((string) $data['rdb']);
-            $content = Rdb::set($content, Rdb::SCREENING, "$base.scr");
+            // BERTA's resolved path (absolute, since berta-web passes absolute directories): the same file SASSC uses.
+            $content = Rdb::set($content, Rdb::SCREENING, (string) $data['screening']);
             $content = Rdb::set($content, $key, Rdb::formatRange($rangeNm));
             $sassc = $this->sensors->sassc();
             $original = [];
@@ -134,8 +140,6 @@ final class Projects
                     $original[$name] = $s['alcance_nm'];
                 }
             }
-            // Screening first: the .rdb that names it only appears once it is there.
-            $this->copyAtomic((string) $data['screening'], "$dir/$base.scr");
             Files::writeAtomic("$dir/$base.rdb", $content);
             $this->changeMeta($project, function (array $meta) use ($base, $original): array {
                 $meta['sensors'][$base] = ['origin' => 'sassc', 'original_range_nm' => $original, 'copied' => self::now()];
@@ -149,7 +153,8 @@ final class Projects
     }
 
     /**
-     * Renames a project sensor's .rdb (and its screening): an .rdb with a primary renames both its sensors, x and x-psr.
+     * Renames a project sensor's .rdb, and its screening when it is the project's own (uploaded): an .rdb with a
+     * primary renames both its sensors, x and x-psr. A screening that is SASSC's stays where it is.
      */
     public function renameSensor(string $project, string $sensor, string $newBase): void
     {
@@ -167,13 +172,19 @@ final class Projects
         if (file_exists("$dir/$newBase.rdb") || file_exists("$dir/$newBase.scr")) {
             throw new InvalidRequest("The project already has a sensor called '$newBase'", 409);
         }
-        $content = Rdb::set($this->read("$dir/$base.rdb"), Rdb::SCREENING, "$newBase.scr");
-        if (!@link("$dir/$base.scr", "$dir/$newBase.scr")) {
-            throw new \RuntimeException("Cannot rename the screening of '$base'");
+        $content = $this->read("$dir/$base.rdb");
+        $ownScreening = self::ownScreening($data, $dir);
+        if (null !== $ownScreening) {
+            $content = Rdb::set($content, Rdb::SCREENING, "$newBase.scr");
+            if (!@link($ownScreening, "$dir/$newBase.scr")) {
+                throw new \RuntimeException("Cannot rename the screening of '$base'");
+            }
         }
         Files::writeAtomic("$dir/$newBase.rdb", $content);
         @unlink("$dir/$base.rdb");
-        @unlink("$dir/$base.scr");
+        if (null !== $ownScreening) {
+            @unlink($ownScreening);
+        }
         $this->changeMeta($project, function (array $meta) use ($base, $newBase): array {
             if (isset($meta['sensors'][$base])) {
                 $entry = $meta['sensors'][$base];
@@ -244,8 +255,11 @@ final class Projects
         }
         $base = (string) $data['base'];
         $dir = $this->paths->project($project) . '/sensors';
+        $ownScreening = self::ownScreening($data, $dir);
         @unlink("$dir/$base.rdb");
-        @unlink("$dir/$base.scr");
+        if (null !== $ownScreening) {
+            @unlink($ownScreening); // never a SASSC screening
+        }
         $this->changeMeta($project, function (array $meta) use ($base): array {
             unset($meta['sensors'][$base]);
             return $meta;
@@ -313,14 +327,19 @@ final class Projects
         return $content;
     }
 
-    private function copyAtomic(string $from, string $to): void
+    /**
+     * The sensor's screening file when it is the project's own (inside its sensors/ directory), or null when it is
+     * SASSC's or anywhere else.
+     *
+     * @param array<string, mixed> $sensor
+     */
+    private static function ownScreening(array $sensor, string $dir): ?string
     {
-        $tmp = dirname($to) . '/.' . basename($to) . '.tmp-' . bin2hex(random_bytes(4));
-        if (!@copy($from, $tmp) || !@rename($tmp, $to)) {
-            @unlink($tmp);
-            throw new \RuntimeException("Cannot copy $from");
-        }
+        $screening = realpath((string) ($sensor['screening'] ?? ''));
+        $own = realpath($dir);
+        return false !== $screening && false !== $own && dirname($screening) === $own && is_file($screening) ? $screening : null;
     }
+
 
     private static function description(string $text): string
     {

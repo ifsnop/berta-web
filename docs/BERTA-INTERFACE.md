@@ -199,8 +199,11 @@ Consequences for berta-web:
 - **SASSC sensor in a job**: a symbolic link to its `.rdb` is enough. The screening is found next to the real
   `.rdb` (step 3), whatever the current directory, or through its absolute path (the real data, `radar_db`, uses
   absolute paths to `screenings_*/`).
-- **Project sensor**: `<name>.rdb` with `screening: "<name>.scr"` and the `.scr` beside it. In the job's snapshot
-  the `.rdb` is copied and the `.scr` hard-linked.
+- **Uploaded project sensor**: `<name>.rdb` with `screening: "<name>.scr"` and the `.scr` beside it. In the job's
+  snapshot the `.rdb` is copied and the `.scr` hard-linked.
+- **SASSC sensor with its range changed in a project**: the project's `<name>.rdb` names the SASSC screening by its
+  absolute path (the resolved `screening` of `-l --json`); the screening is not copied, neither into the project
+  nor into the job's snapshot. BERTA reads it in place (an absolute path is used as it is).
 
 ## 6. Cache
 

@@ -254,7 +254,9 @@ final class Queue
     /**
      * The job's input: one entry per .rdb (x and x-psr share x.rdb). A SASSC .rdb is a symbolic link (BERTA
      * finds its screening next to the real file, or by its absolute path). A project .rdb is copied byte for
-     * byte, so the cache fingerprint is unchanged, and its screening hard-linked.
+     * byte, so the cache fingerprint is unchanged. Its screening is hard-linked when it is the project's own
+     * (uploaded, next to the .rdb); a SASSC screening is found by the absolute path the .rdb names, like a SASSC
+     * sensor's, and is not copied.
      *
      * @param array<string, array<string, mixed>> $sensors
      */
@@ -278,6 +280,9 @@ final class Queue
                 throw new \RuntimeException("Cannot copy $rdb");
             }
             $screening = (string) $sensor['screening'];
+            if (realpath(dirname($screening)) !== realpath(dirname($rdb))) {
+                continue; // SASSC's screening, by absolute path
+            }
             if (!link($screening, $dir . '/' . basename($screening))) {
                 throw new \RuntimeException("Cannot link $screening");
             }

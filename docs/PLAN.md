@@ -181,16 +181,16 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
    from disk on every request. Each sensor with `origin` (`sassc`, `sassc-modified`, `uploaded`) and `hides`
    (name of the SASSC sensor it hides). A project with no `.rdb` lists as `[]`.
 3. Change the range (in NM, `0 < range ≤ 500`):
-   - SASSC sensor: copy its `.rdb` to `sensors/<base>.rdb` and its screening (the resolved `screening` of
-     `-l --json`) to `sensors/<base>.scr`, set `screening: "<base>.scr"` and the new range. `<base>` is the
-     `.rdb` name (without `-psr`).
+   - SASSC sensor: copy its `.rdb` to `sensors/<base>.rdb`, set its `screening:` line to the resolved, absolute
+     `screening` of `-l --json` (the SASSC file; **the screening is never copied**, owner's decision 2026-12-16)
+     and the new range. `<base>` is the `.rdb` name (without `-psr`).
    - For `<base>-psr`, change `primaryMaximumRange` of the `<base>` `.rdb`; for the rest, `secondaryMaximumRange`.
    - Project sensor: rewrite its `.rdb` (temporary file and `rename()`).
    - Only the range line is touched (and `screening:` when copying): the rest of the `.rdb` stays the same.
-4. Rename a project sensor: rename `.rdb` and `.scr`, update `screening:`. Error if the new name already exists in
-   the project. An `.rdb` with a primary renames both its sensors (`x` and `x-psr`).
-5. Delete or reset a project sensor: delete `.rdb` and `.scr`; if it was hiding a SASSC sensor, that one shows
-   again.
+4. Rename a project sensor: rename the `.rdb`; for an uploaded sensor, also its `.scr` and `screening:`. Error if
+   the new name already exists in the project. An `.rdb` with a primary renames both its sensors (`x` and `x-psr`).
+5. Delete or reset a project sensor: delete the `.rdb` and, for an uploaded sensor, its `.scr` (never a SASSC
+   screening); if it was hiding a SASSC sensor, that one shows again.
 6. Full `projects.php` and `sensors.php` API (ARCHITECTURE §6) and interface: project selector, create, rename
    and delete modals with confirmation, and range editing in the table (double click; a single click selects).
    `lib/Rdb.php` changes one line of an `.rdb`.
