@@ -13,8 +13,26 @@ git clone --recurse-submodules https://github.com/ifsnop/berta-web.git
 cd berta-web/berta && composer install --no-dev && cd ..
 ```
 
-Para actualizar BERTA: `git -C berta fetch && git -C berta checkout <commit|etiqueta>`, `composer install` dentro de
-`berta/`, y commit del nuevo puntero del submódulo en berta-web.
+BERTA se mantiene en **la última versión** de su rama `master` (`.gitmodules` lleva `branch = master`). Se actualiza
+antes de empezar cada fase o tarea, y siempre que BERTA tenga cambios:
+
+```
+git -C berta log --oneline -1                     # commit fijado ahora
+git submodule update --remote berta               # trae el último de origin/master
+git -C berta log --oneline <anterior>..HEAD       # qué ha cambiado: leerlo entero
+(cd berta && composer install --no-dev)
+(cd berta && php tests/verify_fixes.php --quick; git checkout -- tests/fix-status.md)
+php tests/run.php                                 # incluye tests/test_contrato_berta.php (fase 1)
+```
+
+- Si cambia algo de lo que describe este documento (opciones, marcas, JSON, ficheros de salida, códigos de salida),
+  se actualiza este documento, el plan y el código de berta-web en el mismo commit que el nuevo puntero.
+- `verify_fixes.php` reescribe `tests/fix-status.md` dentro del submódulo: hay que restaurarlo para no dejar el
+  submódulo modificado.
+- En esta máquina X8 y R1 salen `OPEN` porque usan el sensor `aspontes` y referencias de PREDICT que no están en el
+  repositorio de BERTA (`spain.tsk/*` está en su `.gitignore` y solo se versionan 10 `.rdb`). No es un fallo de la
+  versión. Se comprueban en el clon de BERTA del propietario, que sí tiene esos datos.
+- Commit del nuevo puntero en berta-web (`git add berta`), diciendo en el mensaje de qué commit a qué commit pasa.
 
 Requisitos de PHP (los mismos para BERTA y berta-web): PHP ≥ 8.3 CLI con `zip` (KMZ), `pcntl` y `posix` (señales
 y JIT), OPcache recomendado. BERTA se reinicia sola con el JIT activado; `BERTA_JIT=0` lo evita (útil en llamadas
@@ -52,8 +70,13 @@ stdout, ordenada por nombre:
   (primario), ambos del mismo `.rdb`. `alcance_nm` y `cono_grados` son los que usa el cálculo: los del primario
   (`primaryMaximumRange`, `primaryConeOfSilence`) para `-psr` y los del secundario para el resto.
 - El nombre del sensor es el nombre del fichero `.rdb` sin extensión. Los `.rdb` que empiezan por `%` se ignoran.
-- **Si el directorio no tiene ningún `.rdb`, BERTA termina con error**: no llamar con el directorio de sensores
-  de un proyecto vacío.
+- **Si el directorio no tiene ningún `.rdb`, BERTA no da la lista**: no llamar con el directorio de sensores de un
+  proyecto vacío. Ojo: en ese caso escribe `ERROR couldn't find any rdb inside …` por **stdout** y sale con
+  código **0** (comprobado en `ef2694a`). Por eso berta-web trata como error cualquier stdout que no sea un array
+  JSON. Un directorio que no existe sí sale con código ≠ 0.
+- Las rutas `rdb` y `screening` son absolutas si `-d` lo es (berta-web siempre pasa rutas absolutas). `screening`
+  ya está resuelta (§5). `screening` vacío o que apunta a un directorio da `screening_existe: false` y
+  `screening_version: null`.
 - BERTA busca los `.rdb` con `find` sin escapar la ruta: las rutas de datos **no deben tener espacios**.
 - Código de salida 0 si va bien; distinto de 0 con el error en stderr (`E>`).
 
@@ -121,11 +144,13 @@ php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -j auto 
   decidir nada (el texto puede cambiar). Solo se muestra: por ejemplo, la última línea `E>` si el trabajo falla.
 - **Código de salida**: 0 si todo va bien; distinto de 0 si falla (con `-j`, BERTA para los demás procesos y dice
   qué niveles faltan).
-- **Cancelar**: SIGTERM al proceso de BERTA. Con `-j`, BERTA para a sus procesos. Conviene lanzarlo en su propio
+- **Cancelar**: SIGTERM al proceso de BERTA. Con `-j`, BERTA para a sus procesos, escribe
+  `E> Interrumpido (señal 15), procesos parados` y sale con código **255**, el mismo que un error: berta-web sabe que
+  fue una cancelación porque la pidió (fichero `cancelar`). Comprobado: para en menos de 1 s. Conviene lanzarlo en su propio
   grupo de procesos (`posix_setsid()` en un envoltorio, o `setsid` como primer elemento del array) y mandar la
   señal al grupo.
 - **Un nivel sin cobertura no genera fichero** (por encima del alcance, o por debajo del radar). Es normal que falten
-  niveles en `salida/`.
+  niveles en `salida/`, e incluso que no haya ningún KMZ (`-s 0`): `MULTI/<conjunto>/sensores.txt` se escribe igual.
 
 ### Ficheros de salida
 
@@ -172,8 +197,9 @@ Consecuencias para berta-web:
 ## 7. Versión de BERTA necesaria
 
 Las opciones `--progress`, `--json`, `--cache-dir`, `--rdb-dir`, la resolución del screening junto al `.rdb` y `-2` sin
-monoradar están en BERTA desde el commit `ef2694a` (PR #3; comprobaciones W1–W6 de `tests/verify_fixes.php`). El
-submódulo ya apunta a ese commit. Comprobación rápida:
+monoradar están en BERTA desde el commit `ef2694a` (PR #3; comprobaciones W1–W6 de `tests/verify_fixes.php`). Es la
+versión mínima; el submódulo sigue siempre la última de `master` (§1). Última revisión del contrato: `ef2694a`
+(2026-12-15), comprobado ejecutando BERTA. Comprobación rápida:
 
 ```
 php berta/main.php -h | grep -- --progress

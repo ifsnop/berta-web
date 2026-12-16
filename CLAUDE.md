@@ -18,6 +18,9 @@ Puntos que no se negocian:
   en ejecución).
 - BERTA está en `berta/` (submódulo git) y se ejecuta como programa con `proc_open` y un array de argumentos. Si
   algo necesita un cambio en BERTA, no lo parchees desde aquí: anótalo y pregunta al propietario.
+- BERTA siempre en su última versión: al empezar a trabajar, `git submodule update --remote berta`, lee los commits
+  nuevos y adapta el contrato (`docs/BERTA-INTERFAZ.md`), el plan y el código a lo que haya cambiado. Procedimiento
+  completo en `docs/BERTA-INTERFAZ.md` §1.
 - Desarrollo con `php -S 127.0.0.1:8080 -t public`; producción con nginx + PHP-FPM.
 
 Puesta en marcha:

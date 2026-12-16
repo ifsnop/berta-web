@@ -11,6 +11,9 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
 `berta/tests/verify_fixes.php`. El submódulo `berta/` ya apunta a ese commit
 (`php berta/main.php -h | grep -- --progress` da una línea, tras `composer install` dentro de `berta/`).
 
+Antes de empezar cada fase, actualizar BERTA a la última versión (BERTA-INTERFAZ §1) y adaptar este plan y el
+contrato a lo que haya cambiado.
+
 ## Fase 1 — Cola y worker (sin interfaz)
 
 ### Tareas
@@ -39,12 +42,17 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
    - `listar(string $dir): array` → `-l --json -d $dir` con `BERTA_JIT=0`.
    - `importarScreening(string $scr, string $dirDestino): array` → `-k --rdb-dir --json`.
    - `argumentosCalculo(array $trabajo, string $dirTrabajo): array` → el array completo para el cálculo.
-   - Error de BERTA → excepción con la última línea `E>` del stderr como mensaje.
+   - Error de BERTA → excepción con la última línea `E>` del stderr como mensaje. También es error una salida
+     de `--json` que no se pueda decodificar aunque el código de salida sea 0 (con un directorio sin `.rdb`, `-l`
+     escribe `ERROR …` por stdout y sale con 0: BERTA-INTERFAZ §2).
+   - Rutas siempre absolutas en los argumentos (`-d`, `-O`, `--cache-dir`, `--rdb-dir`): las rutas de `-l --json`
+     salen tal como se pasa `-d`.
 5. `lib/Sensores.php` (fase 1, solo SASSC): sensores de SASSC con `-l --json`, en caché en `datos/sassc.json`, que se
-   renueva si cambia la fecha del directorio `radar_data.rbk` de SASSC.
+   renueva si cambia la fecha del directorio `radar_data.rbk` de SASSC. Los sensores con `screening_existe: false`
+   se listan, pero no se pueden calcular (en SASSC real los hay: `screening: ""` o una ruta que es un directorio).
 6. `lib/Cola.php`:
    - `encolar(array $peticion): string` valida (proyecto, sensores existentes, pasos `min,max,paso` enteros con
-     `0 ≤ min ≤ max ≤ 600` y `paso ≥ 1`, al menos uno de `-1`/`-2`), crea `trabajos/<id>/` con `trabajo.json`,
+     `0 ≤ min ≤ max ≤ 600` y `paso ≥ 1`, al menos uno de `-1`/`-2`, todos con screening existente), crea `trabajos/<id>/` con `trabajo.json`,
      `estado.json` (`encolado`) y la instantánea `entrada/radar_data.rbk/` (ARQUITECTURA §4.3), y por último
      `cola/<id>`.
    - `reclamar(): ?string` → el `cola/<id>` más antiguo, con `rename()` a `curso/<id>`. Si el `rename()` falla, otro
@@ -53,13 +61,17 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
      `cancelar`), `borrar(id)` (solo terminados, fallidos o cancelados).
 7. `bin/berta-worker.php`: bucle infinito.
    - Al arrancar: recuperación de `curso/` (PID muerto → `fallido`, motivo «interrumpido»).
-   - Cada segundo: `reclamar()`. Con un trabajo: lanzar BERTA en un grupo de procesos propio, directorio actual =
+   - Cada segundo: `reclamar()`. Con un trabajo: lanzar BERTA en un grupo de procesos propio (`setsid` como primer
+     elemento del array de `proc_open`: así el PID de `proc_get_status()` es también el del grupo), directorio actual =
      directorio del trabajo, stdout → marcas, stderr → `log.txt`.
    - Estado (como mucho una escritura por segundo): `niveles`, `procesos`, `terminados`, `en_curso` (niveles con
      su sensor), `inicio`, `eta_s` (lineal con los terminados), `pid`.
    - `cancelar` presente → SIGTERM al grupo y, si a los 10 s sigue vivo, SIGKILL.
    - Al salir BERTA: código 0 → `terminado` con la lista de KMZ (rutas relativas a `salida/`, con su tamaño);
      cancelado → `cancelado`; otro código → `fallido` con la última línea `E>` del log. Borrar `curso/<id>`.
+     Cancelado o fallido se decide por la existencia de `cancelar`, no por el código: BERTA parado con SIGTERM sale
+     con 255, igual que un error. Un trabajo terminado puede no tener ningún KMZ (niveles sin cobertura, p. ej.
+     `-s 0`): la interfaz lo dice en vez de ofrecer un ZIP vacío.
    - SIGTERM al worker: para el trabajo en curso (como si se cancelara) y sale.
 8. `bin/encolar.php`: encola desde la línea de comandos (`php bin/encolar.php -r "barajas paracuellos1" -s 100,140,20
    -2`) y muestra el progreso leyendo `estado.json` hasta que termina.
@@ -87,7 +99,7 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
 ### Criterios de aceptación
 
 - `php bin/encolar.php -r "barajas paracuellos1" -s 100,140,20 -2` con el worker en marcha termina en `terminado`,
-  con los KMZ de MONO y MULTI y el progreso 3/3.
+  con los KMZ de MULTI, sin `MONO/` (no lleva `-1`) y el progreso 3/3. Con `-1 -2`, MONO y MULTI.
 - Dos trabajos encolados seguidos se ejecutan en orden, uno detrás de otro.
 - Cancelar un trabajo largo (`-s 0,400,10`, 10 sensores) lo deja en `cancelado` en menos de 15 s, sin procesos
   `main.php` vivos (`pgrep -f berta/main.php`).
@@ -96,6 +108,10 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
 - Pruebas en `tests/` (PHP puro, sin framework: un `tests/run.php` que ejecuta cada `tests/test_*.php` sobre un
   `datos/` temporal) para `Nombres`, `Ficheros`, `Cola` (encolar, reclamar concurrente con dos procesos, cancelar)
   y un cálculo real corto de extremo a extremo.
+- `tests/test_contrato_berta.php`: comprueba contra el BERTA del submódulo todo lo que berta-web da por hecho
+  (BERTA-INTERFAZ): campos de `-l --json`, `-k` que valida y no escribe nada si falla, las marcas de `--progress`,
+  `-2` sin `MONO/`, la caché con la firma en el nombre, y SIGTERM al grupo que no deja procesos. Es lo que avisa de
+  que una versión nueva de BERTA ha cambiado algo.
 
 ## Fase 2 — Interfaz mínima con SASSC
 
@@ -173,7 +189,8 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
 1. `POST api/sensores.php?p=<proyecto>` (multipart, campo `screening`): tamaño máximo en `config.php`
    (`subida_max_mb`, por defecto 50; ajustar también `upload_max_filesize`, `post_max_size` y, en nginx,
    `client_max_body_size`).
-2. Validar con BERTA en un directorio temporal (`-k <subido> --rdb-dir <tmp> --json`). Error → 422 con el mensaje
+2. Validar con BERTA en un directorio temporal dentro de `datos/` (`datos/tmp/`, en el mismo sistema de ficheros que
+   `proyectos/`, para que el paso 4 sea un `rename()`) (`-k <subido> --rdb-dir <tmp> --json`). Error → 422 con el mensaje
    de BERTA. Bien → nombre del sensor.
 3. Si el nombre ya existe en el proyecto → 409 con el nombre; la interfaz pregunta y repite con `&sustituir=1`.
    Si coincide con uno de SASSC, se sube y lo oculta (la interfaz lo avisa).
@@ -196,7 +213,7 @@ screening junto al `.rdb`, y `-2` sin `-1` no escribe la monoradar. Comprobacion
 4. `docs/INSTALACION.md`: nginx + PHP-FPM (`root …/public`, `location /api/` a PHP-FPM, bloquear el acceso a
    todo lo que no esté en `public/`, `client_max_body_size`, `fastcgi_read_timeout` para las descargas grandes),
    permisos de `datos/` (escritura para el usuario de PHP-FPM y del worker, que deben ser el mismo), y
-   actualización de BERTA.
+   actualización de BERTA (BERTA-INTERFAZ §1).
 
 ## Convenciones
 
