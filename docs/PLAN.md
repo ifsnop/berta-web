@@ -21,8 +21,9 @@ but are only finished once BERTA has them:
 | Change | Phase | Until it lands |
 |---|---|---|
 | G: `-l` on an empty directory gives `[]` | 3 | Do not list a project directory with no `.rdb`; treat it as no sensors. |
-| H: a calculation with no `.rdb` fails | 1 | Cannot happen with a valid snapshot; `Cola::encolar()` already refuses jobs with no sensors. |
-| I: single-radar output by level or by sensor | 2 | BERTA writes both layouts; the ZIP takes only the chosen one (`MONO/<level>/` or `MONO/<sensor>/`). Once BERTA has the option, pass it and zip `salida/` as it is. |
+| H: a calculation with no `.rdb` fails | 1 | Cannot happen with a valid snapshot; `Queue::enqueue()` already refuses jobs with no sensors. |
+| J: two `.rdb` with the same sensor name (`x-psr`) | 3 | `Queue::enqueue()` refuses a job whose snapshot would hold `x.rdb` with a primary and a project `x-psr.rdb` (ARCHITECTURE §4.1). |
+| I: single-radar output by level or by sensor | 2 | BERTA writes both layouts; the ZIP takes only the chosen one (`MONO/<level>/` or `MONO/<sensor>/`). Once BERTA has the option, pass it and zip `output/` as it is. |
 
 ## Phase 1 — Queue and worker (no interface)
 
@@ -33,99 +34,100 @@ but are only finished once BERTA has them:
    ```php
    return [
        'berta'          => 'berta/main.php',     // relative to the berta-web root, or absolute
-       'sassc'          => 'berta/spain.tsk',    // read-only; .rdb at depth 1 or 2 (real data: radar_db)
-       'datos'          => 'datos',              // proyectos/, trabajos/, cache/, tmp/
+       'sassc'          => '/home/dtorres/radar_db', // read-only; .rdb at depth 1 or 2 (production data)
+       'data'           => 'data',               // projects/, jobs/, cache/, tmp/
        'php'            => PHP_BINARY,
-       'pasos_defecto'  => '0,400,10',
-       'agrupar_defecto'=> 'nivel',              // single-radar output: 'nivel' or 'sensor'
-       'retencion_dias' => 30,
+       'default_steps'  => '0,400,10',
+       'default_grouping' => 'level',          // single-radar output: 'level' or 'sensor'
+       'retention_days' => 30,
        'cache_max_gb'   => 5,
-       'consulta_ms'    => 2000,                 // progress polling interval in the browser
+       'poll_ms'        => 2000,                 // progress polling interval in the browser
    ];
    ```
 
    `lib/Config.php` loads it and turns every relative path into an absolute one from the project root
-   (`dirname(__DIR__)`).
-2. `lib/Ficheros.php`: `escribirAtomico()` (temporary file in the same directory and `rename()`), `leerJson()`,
-   `escribirJson()`, `borrarArbol()`, `idTrabajo()` (`YYYYMMDD-HHMMSS-<6 random hex>`, UTC: sortable = FIFO).
-3. `lib/Nombres.php`: validation `^[a-z0-9][a-z0-9_.-]{0,63}$` of projects and sensors (`-psr` is a valid suffix),
+   (`dirname(__DIR__)`). The tests use their own configuration, with `sassc` = `berta/spain.tsk` (in git) and a
+   temporary `data`.
+2. `lib/Files.php`: `writeAtomic()` (temporary file in the same directory and `rename()`), `readJson()`,
+   `writeJson()`, `deleteTree()`, `jobId()` (`YYYYMMDD-HHMMSS-<6 random hex>`, UTC: sortable = FIFO).
+3. `lib/Names.php`: validation `^[a-z0-9][a-z0-9_.-]{0,63}$` of projects and sensors (a name may end in `-psr`),
    and the name normalisation BERTA applies to `Site` (see BERTA-INTERFACE §3).
 4. `lib/Berta.php`: runs BERTA with `proc_open` and an argument array.
-   - `listar(string $dir): array` → `-l --json -d $dir` with `BERTA_JIT=0`.
-   - `importarScreening(string $scr, string $dirDestino): array` → `-k --rdb-dir --json`.
-   - `argumentosCalculo(array $trabajo, string $dirTrabajo): array` → the full array for the calculation,
+   - `listSensors(string $dir): array` → `-l --json -d $dir` with `BERTA_JIT=0`.
+   - `importScreening(string $scr, string $targetDir): array` → `-k --rdb-dir --json`.
+   - `calculationArgs(array $job, string $jobDir): array` → the full array for the calculation,
      including the grouping option once BERTA has it (change I).
    - BERTA error → exception with the last `E>` line of stderr as its message. A `--json` output that cannot be
      decoded is an error too, even with exit code 0 (with a directory with no `.rdb`, `-l` prints `ERROR …` on
      stdout and exits 0 until change G: BERTA-INTERFACE §2).
    - Always absolute paths in the arguments (`-d`, `-O`, `--cache-dir`, `--rdb-dir`): the paths in `-l --json`
      come out as `-d` was given.
-5. `lib/Sensores.php` (phase 1, SASSC only): SASSC sensors from `-l --json`, read from disk on every call (**no
+5. `lib/Sensors.php` (phase 1, SASSC only): SASSC sensors from `-l --json`, read from disk on every call (**no
    cache**: 150 real sensors take 0.07 s and the list always matches the files). Sensors with
    `screening_existe: false` are listed but cannot be calculated (the real data has three: `screening: ""` or a
    path that is a directory).
-6. `lib/Cola.php`:
+6. `lib/Queue.php`:
    - `encolar(array $peticion): string` validates (project, existing sensors with an existing screening, steps
-     `min,max,paso` integers with `0 ≤ min ≤ max ≤ 600` and `paso ≥ 1`, at least one of `-1`/`-2`, `agrupar` ∈
-     `nivel`, `sensor`), creates `trabajos/<id>/` with `trabajo.json`, `estado.json` (`encolado`) and the snapshot
-     `entrada/radar_data.rbk/` (ARCHITECTURE §4.3), and finally `cola/<id>`.
-   - `reclamar(): ?string` → the oldest `cola/<id>`, `rename()`d to `curso/<id>`. If the `rename()` fails, another
+     `min,max,step` integers with `0 ≤ min ≤ max ≤ 600` and `step ≥ 1`, at least one of `-1`/`-2`, `grouping` ∈
+     `level`, `sensor`, no two `.rdb` giving the same sensor name until BERTA change J), creates `jobs/<id>/` with `job.json`, `status.json` (`queued`) and the snapshot
+     `input/radar_data.rbk/` (ARCHITECTURE §4.3), and finally `queue/<id>`.
+   - `claim(): ?string` → the oldest `queue/<id>`, `rename()`d to `running/<id>`. If the `rename()` fails, another
      worker took it: try the next one.
-   - `listar()`, `estado(id)`, `cancelar(id)` (queued: delete the marker and mark `cancelado`; running: create
-     `cancelar`), `borrar(id)` (only finished, failed or cancelled).
+   - `all()`, `status(id)`, `cancel(id)` (queued: delete the marker and mark `cancelled`; running: create
+     `cancel`), `delete(id)` (only finished, failed or cancelled).
 7. `bin/berta-worker.php`: endless loop.
-   - On start: recovery of `curso/` (dead PID → `fallido`, reason "interrumpido").
-   - Every second: `reclamar()`. With a job: start BERTA in its own process group (`setsid` as the first element of
+   - On start: recovery of `running/` (dead PID → `failed`, reason "interrupted").
+   - Every second: `claim()`. With a job: start BERTA in its own process group (`setsid` as the first element of
      the `proc_open` array: then the PID from `proc_get_status()` is also the group's), current directory = job
      directory, stdout → markers, stderr → `log.txt`.
-   - State (at most one write per second): `niveles`, `procesos`, `terminados`, `en_curso` (levels with their
-     sensor), `inicio`, `eta_s` (linear on the finished levels), `pid`.
-   - `cancelar` present → SIGTERM to the group and, if still alive after 10 s, SIGKILL.
-   - When BERTA exits: code 0 → `terminado` with the list of KMZ (paths relative to `salida/`, with their size);
-     cancelled → `cancelado`; any other code → `fallido` with the last `E>` line of the log. Delete `curso/<id>`.
-     Cancelled versus failed is decided by the presence of `cancelar`, not by the code: BERTA stopped with SIGTERM
+   - State (at most one write per second): `levels`, `processes`, `done`, `running` (levels with their
+     sensor), `started`, `eta_s` (linear on the finished levels), `pid`.
+   - `cancel` present → SIGTERM to the group and, if still alive after 10 s, SIGKILL.
+   - When BERTA exits: code 0 → `finished` with the list of KMZ (paths relative to `output/`, with their size);
+     cancelled → `cancelled`; any other code → `failed` with the last `E>` line of the log. Delete `running/<id>`.
+     Cancelled versus failed is decided by the presence of `cancel`, not by the code: BERTA stopped with SIGTERM
      exits 255, like an error. A finished job may have no KMZ at all (levels without coverage, e.g. `-s 0`): the
      interface says so instead of offering an empty ZIP.
    - SIGTERM to the worker: stops the running job (as if cancelled) and exits.
-8. `bin/encolar.php`: queues from the command line (`php bin/encolar.php -r "barajas paracuellos1" -s 100,140,20
-   -2`) and shows the progress by reading `estado.json` until it ends.
+8. `bin/enqueue.php`: queues from the command line (`php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20
+   -2`) and shows the progress by reading `status.json` until it ends.
 
 ### File formats
 
-`trabajo.json`:
+`job.json`:
 
 ```json
-{"id": "20261215-221500-a1b2c3", "creado": "2026-12-15T22:15:00Z", "proyecto": "SASSC",
- "sensores": ["barajas", "paracuellos1"], "pasos": {"min": 0, "max": 400, "paso": 10},
- "mono": true, "multi": true, "cono": false, "agrupar": "nivel"}
+{"id": "20261215-221500-a1b2c3", "created": "2026-12-15T22:15:00Z", "project": "SASSC",
+ "sensors": ["barajas", "paracuellos1"], "steps": {"min": 0, "max": 400, "step": 10},
+ "mono": true, "multi": true, "cone": false, "grouping": "level"}
 ```
 
-`estado.json`:
+`status.json`:
 
 ```json
-{"estado": "en_curso", "niveles": 41, "procesos": 4, "terminados": [0, 10, 20],
- "en_curso": {"30": "paracuellos1", "40": null}, "inicio": "2026-12-15T22:15:03Z", "eta_s": 312,
- "fin": null, "pid": 12345, "error": null, "kmz": []}
+{"state": "running", "levels": 41, "processes": 4, "done": [0, 10, 20],
+ "running": {"30": "paracuellos1", "40": null}, "started": "2026-12-15T22:15:03Z", "eta_s": 312,
+ "finished": null, "pid": 12345, "error": null, "kmz": []}
 ```
 
-`estado` ∈ `encolado`, `en_curso`, `terminado`, `fallido`, `cancelado`.
+`state` ∈ `queued`, `running`, `finished`, `failed`, `cancelled`. The interface shows them in Spanish.
 
 ### Acceptance criteria
 
-- `php bin/encolar.php -r "barajas paracuellos1" -s 100,140,20 -2` with the worker running ends `terminado`, with
+- `php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20 -2` with the worker running ends `finished`, with
   the MULTI KMZ, no `MONO/` (no `-1`), and progress 3/3. With `-1 -2`, MONO and MULTI.
 - Two jobs queued one after the other run in order, one after the other.
-- Cancelling a long job (`-s 0,400,10`, 10 sensors, empty cache) leaves it `cancelado` in under 15 s, with no live
+- Cancelling a long job (`-s 0,400,10`, 10 sensors, empty cache) leaves it `cancelled` in under 15 s, with no live
   `main.php` processes (`pgrep -f berta/main.php`).
-- Killing the worker (`kill -9`) halfway through a job and starting it again leaves that job `fallido`
-  ("interrumpido") and carries on with the queue.
+- Killing the worker (`kill -9`) halfway through a job and starting it again leaves that job `failed`
+  ("interrupted") and carries on with the queue.
 - Tests in `tests/` (plain PHP, no framework: a `tests/run.php` that runs each `tests/test_*.php` on a temporary
-  `datos/`) for `Nombres`, `Ficheros`, `Cola` (queue, concurrent claim with two processes, cancel) and a short
+  `data/`) for `Nombres`, `Ficheros`, `Cola` (queue, concurrent claim with two processes, cancel) and a short
   real end-to-end calculation.
-- `tests/test_contrato_berta.php`: checks against the submodule's BERTA everything berta-web takes for granted
+- `tests/test_berta_contract.php`: checks against the submodule's BERTA everything berta-web takes for granted
   (BERTA-INTERFACE): the fields of `-l --json`, `-k` validating and writing nothing on failure, the `--progress`
   markers, `-2` without `MONO/`, the cache with the fingerprint in its name, and SIGTERM to the group leaving no
-  processes. It is what warns that a new BERTA version changed something. Changes G–I get their checks when BERTA
+  processes. It is what warns that a new BERTA version changed something. Changes G–J get their checks when BERTA
   has them.
 
 ## Phase 2 — Minimal interface with SASSC
@@ -133,12 +135,12 @@ but are only finished once BERTA has them:
 ### Tasks
 
 1. `public/api/` (JSON, `Content-Type: application/json`, errors `{"error": "..."}` with 4xx/5xx):
-   `sensores.php` (GET, SASSC only), `trabajos.php` (GET, POST, DELETE), `descargar.php`.
-2. `descargar.php?id=` → ZIP on the fly with `ZipArchive` in a temporary file and `readfile()` (or nginx's
+   `sensors.php` (GET, SASSC only), `jobs.php` (GET, POST, DELETE), `download.php`.
+2. `download.php?id=` → ZIP on the fly with `ZipArchive` in a temporary file and `readfile()` (or nginx's
    `X-Accel-Redirect` in production). KMZ in *store* mode (`ZipArchive::CM_STORE`). Name: `berta-<id>.zip`. It
-   holds what is in `salida/`, with the single-radar output only in the job's grouping (`MONO/<level>/` or
+   holds what is in `output/`, with the single-radar output only in the job's grouping (`MONO/<level>/` or
    `MONO/<sensor>/`; see phase 0 until change I lands). Without `-1` there is no `MONO/`. `&f=<path>` → a single
-   KMZ: check that the path, once resolved, is inside the job's `salida/`.
+   KMZ: check that the path, once resolved, is inside the job's `output/`.
 3. Libraries in `public/vendor/<library>-<version>/`, copied by hand from their official distributions (no npm in
    the repository). `public/vendor/README.md` with the version, source URL and licence of each:
    - Bootstrap 5.3 (css + js bundle)
@@ -146,16 +148,16 @@ but are only finished once BERTA has them:
    - Leaflet 1.9 (css + js + images)
 4. `public/index.html` + `public/js/*.js` (ES modules, no build):
    - `api.js`: `fetch` with common error handling.
-   - `sensores.js`: Tabulator table (name, type, range NM, cone, origin) with filter and multiple selection;
+   - `sensors.js`: Tabulator table (name, type, range NM, cone, origin) with filter and multiple selection;
      Leaflet map with a marker per sensor and its range circle; selecting in one marks it in the other. Sensors
      without a screening are shown but cannot be selected.
-   - `calculo.js`: steps (min, max, step; default from `config.php`), check boxes `-1`, `-2` (ticked) and `-c`, the
+   - `calculation.js`: steps (min, max, step; default from `config.php`), check boxes `-1`, `-2` (ticked) and `-c`, the
      single-radar grouping (by level / by sensor; default from `config.php`, enabled only with `-1`), and the
      Calculate button (disabled with no sensors, or with `-2` and fewer than 2 sensors).
-   - `trabajos.js`: list of jobs with state, progress bar (finished/levels), levels in progress, time left, and
-     buttons to cancel, delete, download the ZIP and see the list of KMZ. Polls every `consulta_ms` while there
+   - `jobs.js`: list of jobs with state, progress bar (finished/levels), levels in progress, time left, and
+     buttons to cancel, delete, download the ZIP and see the list of KMZ. Polls every `poll_ms` while there
      are queued or running jobs, and every 30 s otherwise.
-5. Offline base map in `public/data/`, built once during development (no internet at run time) from Natural Earth
+5. Offline base map in `public/geo/`, built once during development (no internet at run time) from Natural Earth
    1:50m (public domain): land and borders clipped to about 22..48° N, −32..14° E. It must cover every real
    sensor and its range circle: the real data has radars in the Canary Islands (27.9° N), Madeira and the Azores
    (−27.1° E), which `berta/tests/measurements/data/iberia-basemap.json` (−14..10° E, 32..48° N) does not cover.
@@ -176,15 +178,15 @@ but are only finished once BERTA has them:
 
 ### Tasks
 
-1. `lib/Proyectos.php`: list, create, rename (`rename()` of the directory; error if the target exists), delete
-   (recursive delete), reset (empty `sensores/`), `proyecto.json` (display name, description, dates, origin per
+1. `lib/Projects.php`: list, create, rename (`rename()` of the directory; error if the target exists), delete
+   (recursive delete), reset (empty `sensors/`), `project.json` (display name, description, dates, origin per
    sensor).
-2. `lib/Sensores.php`: a project's effective sensors = SASSC + `proyectos/<p>/sensores/` (the project's wins), read
-   from disk on every request. Each sensor with `procedencia` (`sassc`, `sassc-modificado`, `subido`) and `oculta`
+2. `lib/Sensors.php`: a project's effective sensors = SASSC + `projects/<p>/sensors/` (the project's wins), read
+   from disk on every request. Each sensor with `origin` (`sassc`, `sassc-modified`, `uploaded`) and `hides`
    (name of the SASSC sensor it hides). A project with no `.rdb` has no own sensors (BERTA change G).
 3. Change the range (in NM, `0 < range ≤ 500`):
-   - SASSC sensor: copy its `.rdb` to `sensores/<base>.rdb` and its screening (the resolved `screening` of
-     `-l --json`) to `sensores/<base>.scr`, set `screening: "<base>.scr"` and the new range. `<base>` is the
+   - SASSC sensor: copy its `.rdb` to `sensors/<base>.rdb` and its screening (the resolved `screening` of
+     `-l --json`) to `sensors/<base>.scr`, set `screening: "<base>.scr"` and the new range. `<base>` is the
      `.rdb` name (without `-psr`).
    - For `<base>-psr`, change `primaryMaximumRange` of the `<base>` `.rdb`; for the rest, `secondaryMaximumRange`.
    - Project sensor: rewrite its `.rdb` (temporary file and `rename()`).
@@ -193,7 +195,7 @@ but are only finished once BERTA has them:
    the project. An `.rdb` with a primary renames both its sensors (`x` and `x-psr`).
 5. Delete or reset a project sensor: delete `.rdb` and `.scr`; if it was hiding a SASSC sensor, that one shows
    again.
-6. Full `proyectos.php` and `sensores.php` API (ARCHITECTURE §6) and interface: project selector, create, rename
+6. Full `projects.php` and `sensors.php` API (ARCHITECTURE §6) and interface: project selector, create, rename
    and delete modals with confirmation, and range editing in the table.
 7. `SASSC` is a read-only pseudo-project: the API rejects changes to it with 409, and `SASSC` cannot be used as a
    project name.
@@ -205,20 +207,22 @@ but are only finished once BERTA has them:
 - Resetting the project brings back the SASSC sensors.
 - A job queued before the project is changed or deleted calculates with the sensors it had when queued.
 - A new project with no sensors of its own lists exactly the SASSC sensors.
+- A project sensor renamed `barajas-psr` (or uploaded with that name) is listed and calculated. Renaming a project
+  `x-psr` sensor over the primary of an `x.rdb` hides that primary, as ARCHITECTURE §4.1 says.
 
 ## Phase 4 — Uploading v2 screenings
 
 ### Tasks
 
-1. `POST api/sensores.php?p=<proyecto>` (multipart, field `screening`): maximum size in `config.php`
-   (`subida_max_mb`, default 50; also set `upload_max_filesize`, `post_max_size` and, in nginx,
+1. `POST api/sensors.php?p=<project>` (multipart, field `screening`): maximum size in `config.php`
+   (`upload_max_mb`, default 50; also set `upload_max_filesize`, `post_max_size` and, in nginx,
    `client_max_body_size`).
-2. Validate with BERTA in a temporary directory inside `datos/` (`datos/tmp/`, on the same file system as
-   `proyectos/`, so that step 4 is a `rename()`): `-k <uploaded> --rdb-dir <tmp> --json`. Error → 422 with BERTA's
+2. Validate with BERTA in a temporary directory inside `data/` (`data/tmp/`, on the same file system as
+   `projects/`, so that step 4 is a `rename()`): `-k <uploaded> --rdb-dir <tmp> --json`. Error → 422 with BERTA's
    message. Success → the sensor's name.
 3. If the name already exists in the project → 409 with the name; the interface asks and repeats with
-   `&sustituir=1`. If it matches a SASSC sensor, it is uploaded and hides it (the interface says so).
-4. Move `<name>.rdb` and `<name>.scr` from the temporary directory to `sensores/` (the `.scr` first).
+   `&replace=1`. If it matches a SASSC sensor, it is uploaded and hides it (the interface says so).
+4. Move `<name>.rdb` and `<name>.scr` from the temporary directory to `sensors/` (the `.scr` first).
 
 ### Acceptance criteria
 
@@ -230,12 +234,12 @@ but are only finished once BERTA has them:
 ## Phase 5 — Improvements and installation
 
 1. Preview of a KMZ on the map: JSZip + `@tmcw/togeojson` (copied into `vendor/`).
-2. `bin/berta-web-limpieza.php`: deletes finished, failed or cancelled jobs older than `retencion_dias`, and the
-   oldest files in `datos/cache/` when it goes over `cache_max_gb`.
+2. `bin/berta-web-cleanup.php`: deletes finished, failed or cancelled jobs older than `retention_days`, and the
+   oldest files in `data/cache/` when it goes over `cache_max_gb`.
 3. `systemd/berta-worker@.service` (web server user, `Restart=always`, `KillMode=mixed`, `TimeoutStopSec=30`) and
-   `systemd/berta-web-limpieza.{service,timer}` (daily).
+   `systemd/berta-web-cleanup.{service,timer}` (daily).
 4. `docs/INSTALL.md`: nginx + PHP-FPM (`root …/public`, `location /api/` to PHP-FPM, block access to everything
-   outside `public/`, `client_max_body_size`, `fastcgi_read_timeout` for large downloads), permissions of `datos/`
+   outside `public/`, `client_max_body_size`, `fastcgi_read_timeout` for large downloads), permissions of `data/`
    (writable by the PHP-FPM user and the worker's, which must be the same), and BERTA updates
    (BERTA-INTERFACE §1).
 
@@ -245,8 +249,10 @@ but are only finished once BERTA has them:
   inside `berta/`).
 - JavaScript in ES modules, no build and no npm. Third-party libraries only in `public/vendor/`.
 - No user path goes to a shell: `proc_open` with an array. Every name that comes from the web goes through
-  `Nombres::validar()` before it becomes part of a path.
-- Every write in `datos/` is atomic (temporary file and `rename()`).
+  `Names::validate()` before it becomes part of a path.
+- Every write in `data/` is atomic (temporary file and `rename()`).
 - BERTA's log is not parsed (only shown). Progress comes from the stdout markers.
-- Documentation (`docs/`, README, CLAUDE.md, commit messages) in English. Interface texts in Spanish. Code and
-  comments in Spanish, like BERTA.
+- English everywhere: documentation (`docs/`, README, CLAUDE.md, commit messages), code, identifiers, file and
+  directory names, JSON keys and comments. Only the interface texts are in Spanish (job states included, as
+  labels). BERTA's own names stay as BERTA has them: its JSON keys (`nombre`, `screening_existe`…), its progress
+  markers and its output files (`MONO/`, `MULTI/`, `sensores.txt`).

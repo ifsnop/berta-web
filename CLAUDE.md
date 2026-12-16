@@ -12,7 +12,7 @@ Before writing code, read in this order:
 
 Non-negotiable:
 
-- No database: everything in files under `datos/`, with atomic writes.
+- No database: everything in files under `data/`, with atomic writes.
 - No login: every user sees and can change everything.
 - The SASSC directory is read-only. Nothing is ever written to it.
 - No Vue or anything that needs building. Third-party libraries copied into `public/vendor/` (no internet access
@@ -25,8 +25,8 @@ Non-negotiable:
 - BERTA always at its latest version: when starting work, `git submodule update --remote berta`, read the new
   commits and adapt the contract (`docs/BERTA-INTERFACE.md`), the plan and the code to what changed. Full procedure
   in `docs/BERTA-INTERFACE.md` §1.
-- All documentation of this project (`docs/`, README, this file, commit messages, plans written for BERTA) is in
-  English. The interface texts are in Spanish.
+- English for everything in this project: documentation (`docs/`, README, this file, commit messages, plans written
+  for BERTA), code, identifiers, file names and comments. Only the interface texts are in Spanish.
 - Development with `php -S 127.0.0.1:8080 -t public`; production with nginx + PHP-FPM.
 
 Getting started:

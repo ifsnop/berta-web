@@ -3,7 +3,7 @@
 Web interface over [BERTA](https://github.com/ifsnop/berta) to compute multi-radar coverages and download
 collections of KMZ files.
 
-Status: **validated** (2026-12-15, updated 2026-12-16). BERTA changes: done (§8.1), and three pending in BERTA's
+Status: **validated** (2026-12-15, updated 2026-12-16). BERTA changes: done (§8.1), and four pending in BERTA's
 own plan (§8.2). Work plan: [PLAN.md](PLAN.md). Contract with BERTA (options, markers, JSON, files):
 [BERTA-INTERFACE.md](BERTA-INTERFACE.md).
 
@@ -23,8 +23,8 @@ own plan (§8.2). Work plan: [PLAN.md](PLAN.md). Contract with BERTA (options, m
 | Uploaded screenings | **Version 2** format only. Each creates a new sensor named after the screening's `Site`. |
 | Calculation options | `-s` (default `0,400,10`), `-2`, `-1`, `-c`, all chosen by the user, plus how the single-radar output is grouped (by level or by sensor). `-j auto` always. |
 | Deployment | Everything on the same machine. Paths in the configuration are relative to the `berta-web` root, or absolute. |
-| SASSC path | `sassc` in `config.php`. In development, `berta/spain.tsk` (BERTA's sample data) or the real `radar_db`. |
-| Documentation | In English. The interface texts are in Spanish. |
+| SASSC path | `sassc` in `config.php`. In production, the `radar_db` directory used now (`/home/dtorres/radar_db`). The tests use `berta/spain.tsk` (BERTA's sample data, in git). |
+| Language | Documentation, code, identifiers, file names and comments in English. Only the interface texts are in Spanish. |
 
 ## 2. Overview
 
@@ -35,14 +35,14 @@ own plan (§8.2). Work plan: [PLAN.md](PLAN.md). Contract with BERTA (options, m
  PHP API (public/api/*.php)              ← only reads and writes files, never computes
    │  puts the job in the queue
    ▼
- datos/trabajos/cola/<id>
+ data/jobs/queue/<id>
    ▲  the worker claims it with an atomic rename()
    │
  PHP CLI worker (bin/berta-worker.php, systemd service)
-   │  proc_open([setsid, php, berta/main.php, -2, -s, 0,400,10, -d entrada/, -O salida/,
-   │             --cache-dir datos/cache, -j, auto, --progress])
+   │  proc_open([setsid, php, berta/main.php, -2, -s, 0,400,10, -d input/, -O output/,
+   │             --cache-dir data/cache, -j, auto, --progress])
    ▼
- BERTA → KMZ in datos/trabajos/<id>/salida/{MONO,MULTI}
+ BERTA → KMZ in data/jobs/<id>/output/{MONO,MULTI}
 ```
 
 The interface is independent of the calculation. The API answers in milliseconds and calculations go on even if
@@ -52,29 +52,29 @@ the web server restarts. Jobs can be queued at any time.
 
 ```
 berta-web/
-├── config.php                  paths (relative or absolute): berta, sassc, datos; retention; number of workers
-└── datos/                      (outside git)
-    ├── proyectos/<proyecto>/
-    │   ├── proyecto.json       display name, description, dates, origin of each sensor
-    │   └── sensores/
+├── config.php                  paths (relative or absolute): berta, sassc, data; retention; number of workers
+└── data/                       (outside git)
+    ├── projects/<project>/
+    │   ├── project.json        display name, description, dates, origin of each sensor
+    │   └── sensors/
     │       ├── <sensor>.rdb    the project's sensor definition
     │       └── <sensor>.scr    its screening (uploaded, or copied from SASSC when the range changes)
-    ├── trabajos/
-    │   ├── cola/<id>           empty marker; id = UTC date + random (order = FIFO)
-    │   ├── curso/<id>          marker of a job claimed by a worker
+    ├── jobs/
+    │   ├── queue/<id>          empty marker; id = UTC date + random (order = FIFO)
+    │   ├── running/<id>        marker of a job claimed by a worker
     │   └── <id>/
-    │       ├── trabajo.json    request: project, sensors, -s, -1/-2/-c, grouping, date
-    │       ├── estado.json     state, current levels and sensors, done/total, ETA, error, PID
-    │       ├── entrada/radar_data.rbk/   snapshot of the sensors used (see §4.3)
+    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, grouping, date
+    │       ├── status.json     state, current levels and sensors, done/total, ETA, error, PID
+    │       ├── input/radar_data.rbk/   snapshot of the sensors used (see §4.3)
     │       ├── log.txt         BERTA's stderr
-    │       ├── cancelar        if present, the worker stops the job
-    │       └── salida/{MONO,MULTI}/…kmz
-    ├── tmp/                    uploads being validated (same file system as proyectos/)
+    │       ├── cancel          if present, the worker stops the job
+    │       └── output/{MONO,MULTI}/…kmz
+    ├── tmp/                    uploads being validated (same file system as projects/)
     └── cache/                  BERTA's cache, shared by all jobs
 ```
 
 - **Atomic writes.** Everything is written to a temporary file and then `rename()`d (state JSON, projects and
-  sensors). Claiming a job is a `rename()` from `cola/<id>` to `curso/<id>`: no locks needed.
+  sensors). Claiming a job is a `rename()` from `queue/<id>` to `running/<id>`: no locks needed.
 - **Names.** Projects and sensors are validated with `^[a-z0-9][a-z0-9_.-]{0,63}$`. The name is then also a
   directory or file name, and cannot escape its directory.
 
@@ -87,18 +87,25 @@ and hides the SASSC one. The `SASSC` pseudo-project (read-only) shows only the S
 
 | Action | Effect on disk |
 |---|---|
-| Change the range of a SASSC sensor | Copies its `.rdb` to `sensores/<name>.rdb` and its screening to `sensores/<name>.scr`, sets the new range in the copy and its `screening:` line to `"<name>.scr"`. Hides the original. |
+| Change the range of a SASSC sensor | Copies its `.rdb` to `sensors/<name>.rdb` and its screening to `sensors/<name>.scr`, sets the new range in the copy and its `screening:` line to `"<name>.scr"`. Hides the original. |
 | Change the range of a project sensor | Rewrites its `.rdb`. |
 | Upload a v2 screening | BERTA validates it and generates the `.rdb`. The name comes from the screening's `Site` field. If it matches a SASSC sensor, it hides it. If it matches a project sensor, the interface asks for confirmation before replacing it. |
 | Rename a project sensor | Renames `.rdb` and `.scr` and updates the `screening:` line. If it was hiding a SASSC sensor, the original shows again. |
 | Delete / reset a project sensor | Deletes its files. If it was hiding a SASSC sensor, the original comes back. |
-| Reset the project | Deletes all of `sensores/`: the project is again the same as SASSC. |
+| Reset the project | Deletes all of `sensors/`: the project is again the same as SASSC. |
 
 The range is `secondaryMaximumRange` and, for radars with a primary, also `primaryMaximumRange` (in NM).
-`proyecto.json` stores each sensor's origin (`sassc` with the original range, or `subido`) to show it in the table.
+`project.json` stores each sensor's origin (`sassc` with the original range, or `uploaded`) to show it in the table.
 
 Sensors whose screening does not exist (`screening_existe: false`; the real data has three) are listed but cannot
 be selected for a calculation.
+
+**Names ending in `-psr`.** A user may give a sensor any valid name, including one ending in `-psr`. BERTA names
+the primary of `x.rdb` `x-psr` too, so a project `x-psr.rdb` hides that primary, by the same rule: the project's
+sensor wins. The secondary `x` stays visible. BERTA does not tell the two apart today: with `x.rdb` (with a primary)
+and `x-psr.rdb` in the same input it keeps one of them silently, depending on file order (checked on `ef2694a`).
+Until BERTA settles it (§8.2, change J), a job that would put both files in its snapshot (selecting `x` and the
+project's `x-psr`) is refused with a message that says why.
 
 ### 4.2 Projects (create, rename, delete)
 
@@ -108,7 +115,7 @@ renaming one does not affect its jobs.
 
 ### 4.3 Input snapshot of each job
 
-When queuing, the API creates `trabajos/<id>/entrada/radar_data.rbk/` with only the chosen sensors, one entry per
+When queuing, the API creates `jobs/<id>/input/radar_data.rbk/` with only the chosen sensors, one entry per
 `.rdb` (`x` and `x-psr` come from the same `x.rdb`, given by the `rdb` field of `-l --json`):
 
 - SASSC sensor: symbolic link to its `.rdb` (the screening is resolved next to the real `.rdb`, or through its
@@ -126,24 +133,24 @@ reused.
 ### 5.1 Life cycle
 
 ```
- encolado ──► en_curso ──► terminado
-    │            ├──────► fallido     (exit code ≠ 0; the last E> line of the log is shown)
-    └────────────┴──────► cancelado
+ queued ──► running ──► finished
+    │         ├──────► failed     (exit code ≠ 0; the last E> line of the log is shown)
+    └─────────┴──────► cancelled
 ```
 
-1. `POST api/trabajos.php` validates the request, creates `trabajos/<id>/` with `trabajo.json`, `estado.json` and
-   the snapshot, and finally the `cola/<id>` marker.
-2. The worker takes the oldest marker, moves it to `curso/` and starts BERTA with `proc_open` and an **array** of
+1. `POST api/jobs.php` validates the request, creates `jobs/<id>/` with `job.json`, `status.json` and
+   the snapshot, and finally the `queue/<id>` marker.
+2. The worker takes the oldest marker, moves it to `running/` and starts BERTA with `proc_open` and an **array** of
    arguments (no shell), in its own process group, with the job directory as the current directory and the
    default `BERTA_JIT`.
 3. It reads the `BERTA-TRABAJANDO <fl> [<sensor>]` and `BERTA-NIVEL-TERMINADO <fl>` markers from stdout and rewrites
-   `estado.json` at most once per second. **The log text is not parsed**: it can change.
-4. When BERTA exits, it saves the final state and the list of KMZ produced, and deletes `curso/<id>`.
-5. **Cancel**: the API creates `cancelar` (or deletes the job if it was still queued). The worker checks it every
+   `status.json` at most once per second. **The log text is not parsed**: it can change.
+4. When BERTA exits, it saves the final state and the list of KMZ produced, and deletes `running/<id>`.
+5. **Cancel**: the API creates `cancel` (or deletes the job if it was still queued). The worker checks it every
    second and sends SIGTERM to BERTA's process group; with `-j`, BERTA stops its own processes. BERTA then exits
-   with 255, like a failure: the `cancelar` file is what makes the job `cancelado`.
-6. **Recovery**: on start, the worker checks `curso/`. A job whose PID is no longer alive is marked `fallido`
-   ("interrumpido"), and the interface offers to relaunch it.
+   with 255, like a failure: the `cancel` file is what makes the job `cancelled`.
+6. **Recovery**: on start, the worker checks `running/`. A job whose PID is no longer alive is marked `failed`
+   ("interrupted"), and the interface offers to relaunch it.
 
 ### 5.2 Concurrency
 
@@ -153,7 +160,7 @@ number of workers stays in `config.php` (systemd `berta-worker@N`) in case the m
 
 ### 5.3 Progress in the browser
 
-`GET api/trabajos.php` returns the summary of all jobs (each one's `estado.json`). The interface polls it every 2 s
+`GET api/jobs.php` returns the summary of all jobs (each one's `status.json`). The interface polls it every 2 s
 while there are queued or running jobs, and every 30 s otherwise. Polling is used instead of SSE or WebSockets
 because it does not hold a PHP process per open browser, works behind any proxy, and 2 s is enough for
 calculations that take minutes.
@@ -162,12 +169,12 @@ calculations that take minutes.
 
 - The user chooses, when creating the job, whether the single-radar output is grouped **by level**
   (`MONO/<level>/`) or **by sensor** (`MONO/<sensor>/`). berta-web passes that choice to BERTA (pending change,
-  §8.2), so `salida/` holds only that layout.
-- `GET api/descargar.php?id=<id>` builds a ZIP on the fly with everything in `salida/`, as it is (in *store* mode:
+  §8.2), so `output/` holds only that layout.
+- `GET api/download.php?id=<id>` builds a ZIP on the fly with everything in `output/`, as it is (in *store* mode:
   KMZ files are already compressed). `&f=<path>` downloads a single KMZ.
 - A finished job may have no KMZ at all (levels without coverage); the interface says so instead of offering an
   empty ZIP.
-- `bin/berta-web-limpieza.php` (systemd timer, daily) deletes finished jobs older than `retencion_dias` (default
+- `bin/berta-web-cleanup.php` (systemd timer, daily) deletes finished jobs older than `retention_days` (default
   30) and the oldest cache files when the cache goes over its maximum size.
 
 ## 6. API
@@ -176,22 +183,22 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 
 | Method and path | Use |
 |---|---|
-| `GET  api/proyectos.php` | List of projects (plus `SASSC`). |
-| `POST api/proyectos.php` | Create `{nombre, descripcion}`. |
-| `PATCH api/proyectos.php?p=` | Rename / change the description. |
-| `DELETE api/proyectos.php?p=` | Delete. |
-| `POST api/proyectos.php?p=&accion=restablecer` | Back to SASSC. |
-| `GET  api/sensores.php?p=` | The project's effective sensors: name, lat/lon, type, range, origin, whether it hides a SASSC sensor, whether its screening exists. |
-| `PATCH api/sensores.php?p=&s=` | Change the range or rename. |
-| `DELETE api/sensores.php?p=&s=` | Delete or reset. |
-| `POST api/sensores.php?p=` (multipart) | Upload a v2 screening. |
-| `GET  api/trabajos.php` | List and state of the jobs. |
-| `POST api/trabajos.php` | Queue `{proyecto, sensores[], pasos, mono, multi, cono, agrupar}`. |
-| `DELETE api/trabajos.php?id=` | Cancel (running or queued) or delete (finished). |
-| `GET  api/descargar.php?id=[&f=]` | ZIP of the job or a single KMZ. |
+| `GET  api/projects.php` | List of projects (plus `SASSC`). |
+| `POST api/projects.php` | Create `{name, description}`. |
+| `PATCH api/projects.php?p=` | Rename / change the description. |
+| `DELETE api/projects.php?p=` | Delete. |
+| `POST api/projects.php?p=&action=reset` | Back to SASSC. |
+| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, range, origin, whether it hides a SASSC sensor, whether its screening exists. |
+| `PATCH api/sensors.php?p=&s=` | Change the range or rename. |
+| `DELETE api/sensors.php?p=&s=` | Delete or reset. |
+| `POST api/sensors.php?p=` (multipart) | Upload a v2 screening. |
+| `GET  api/jobs.php` | List and state of the jobs. |
+| `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, grouping}`. |
+| `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |
+| `GET  api/download.php?id=[&f=]` | ZIP of the job or a single KMZ. |
 
 The sensor list comes from two runs of `berta/main.php -l --json`: one on SASSC and one on
-`proyectos/<p>/sensores/`. The API merges them (the project's wins) and marks the origin and whether it hides a
+`projects/<p>/sensors/`. The API merges them (the project's wins) and marks the origin and whether it hides a
 SASSC sensor. That way it reads the `.rdb` files with the same code as the calculation. **There is no cache**: the
 list is read from disk on every request (150 real sensors take 0.07 s), so it always matches the files. Until
 BERTA lists an empty directory as `[]` (§8.2), the project's directory is only listed when it has a `.rdb`.
@@ -219,8 +226,8 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 | Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles). It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
 | JSZip + @tmcw/togeojson | (Phase 5) preview of a KMZ on the map. |
 
-The application's JavaScript is in ES modules (`public/js/*.js`): `api.js` (fetch), `proyectos.js`, `sensores.js`,
-`calculo.js`, `trabajos.js`.
+The application's JavaScript is in ES modules (`public/js/*.js`): `api.js` (fetch), `projects.js`, `sensors.js`,
+`calculation.js`, `jobs.js`.
 
 ## 8. Changes in BERTA
 
@@ -236,17 +243,19 @@ Done in BERTA (PR #3, commit `ef2694a`), each with a check in `tests/verify_fixe
 | C | `--cache-dir DIR` (single- and multi-radar, also in the `-j` processes), and the first 8 characters of the fingerprint in the single-radar cache file name. | The cache was `./cache`, relative to the current directory, and the multi-radar one could not be moved. Two definitions of a sensor with the same name overwrote each other's cache. |
 | D | A relative screening path is looked up next to the `.rdb` (also the real one, if it is a link), then from the current directory, then by its name next to the `.rdb`. | An `.rdb` works linked or copied into another directory, and BERTA can run from anywhere. |
 | E | `-k F --rdb-dir DIR [--json]`: validates the whole v2 screening and leaves `<name>.rdb` and `<name>.scr` in `DIR`. | Reject a malformed file on upload, not when calculating. Before, `-k` did not validate the azimuths and wrote the `.rdb` in the current directory. |
-| F | `-2` without `-1` writes no single-radar output: neither `salida/MONO/` nor the `monoradar` folder of the multi-radar KMZ. Without `-1` or `-2`, single-radar is still BERTA's default. | So that the `-1` and `-2` check boxes mean what they say. Before, `-2` always wrote the single-radar output too. |
+| F | `-2` without `-1` writes no single-radar output: neither `output/MONO/` nor the `monoradar` folder of the multi-radar KMZ. Without `-1` or `-2`, single-radar is still BERTA's default. | So that the `-1` and `-2` check boxes mean what they say. Before, `-2` always wrote the single-radar output too. |
 
 ### 8.2 Pending
 
 Written as a plan in BERTA's repository, `BERTA-WEB-PLAN.md` (2026-12-16), to be carried out from the BERTA side.
+G, H, I and J are §1, §2, §3 and §4 there.
 
 | # | Change | Needed by |
 |---|---|---|
 | G | `-l` on an empty directory is not an error: `[]` with `--json`, exit 0. | Listing a new project with no sensors (phase 3). |
 | H | A calculation that finds no `.rdb` fails (`E>`, exit ≠ 0, nothing on stdout). Today it prints `ERROR …` on stdout and exits 0. | Robustness: a job must never look finished when nothing ran. |
 | I | An option to write the single-radar output only by level or only by sensor (today both). | The grouping choice of each job (phase 2). |
+| J | Two `.rdb` files giving the same sensor name (`x-psr.rdb` and the primary of `x.rdb`): today one is dropped silently. Wanted: the `.rdb` whose file name is the sensor name wins, with an `N>` warning, the same in `-l` and in the calculation. | Users may name sensors `…-psr` (phase 3). |
 
 ## 9. Repository layout
 
@@ -257,20 +266,20 @@ berta-web/
 ├── public/               ← DocumentRoot
 │   ├── index.html
 │   ├── css/  js/  vendor/  data/
-│   └── api/  proyectos.php  sensores.php  trabajos.php  descargar.php
-├── lib/                  Config.php  Rutas.php  Ficheros.php (atomic writes)
-│                         Proyectos.php  Sensores.php  Cola.php  Berta.php (calls to main.php)
-├── bin/                  berta-worker.php  berta-web-limpieza.php  encolar.php (command-line tests)
-├── systemd/              berta-worker@.service  berta-web-limpieza.{service,timer}
-├── tests/                tests of lib/, of the API and of the BERTA contract, on a temporary datos/
+│   └── api/  projects.php  sensors.php  jobs.php  download.php
+├── lib/                  Config.php  Paths.php  Files.php (atomic writes)
+│                         Projects.php  Sensors.php  Queue.php  Berta.php (calls to main.php)
+├── bin/                  berta-worker.php  berta-web-cleanup.php  enqueue.php (command-line tests)
+├── systemd/              berta-worker@.service  berta-web-cleanup.{service,timer}
+├── tests/                tests of lib/, of the API and of the BERTA contract, on a temporary data/
 ├── docs/                 ARCHITECTURE.md  PLAN.md  BERTA-INTERFACE.md
-└── datos/                (in .gitignore)
+└── data/                (in .gitignore)
 ```
 
 ## 10. Phases
 
-0. **Changes in BERTA** (§8): A–F done; G–I pending in BERTA's plan.
-1. **Queue and worker**: `lib/`, `bin/berta-worker.php` and `bin/encolar.php` to test from the command line with no
+0. **Changes in BERTA** (§8): A–F done; G–J pending in BERTA's plan.
+1. **Queue and worker**: `lib/`, `bin/berta-worker.php` and `bin/enqueue.php` to test from the command line with no
    interface.
 2. **Minimal interface with SASSC**: list and select sensors, launch, progress, cancel and download the ZIP.
 3. **Projects**: create, rename, delete and reset; range change; rename and delete sensors.
@@ -281,7 +290,4 @@ Tasks and acceptance criteria for each phase: [PLAN.md](PLAN.md).
 
 ## 11. Still to decide
 
-- Real path of the SASSC directory in production (in development, `berta/spain.tsk` or `radar_db`).
-- Whether project sensor names may end in `-psr`. A project `.rdb` called `x-psr` would clash with the primary of
-  `x.rdb`, which BERTA also calls `x-psr` (the real data already has `grancanaria_psr.rdb`, whose primary is
-  `grancanaria_psr-psr`).
+Nothing at the moment.
