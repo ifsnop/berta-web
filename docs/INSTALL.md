@@ -107,12 +107,25 @@ sudo systemctl restart php8.3-fpm
 
 ## 5. nginx
 
-Only `public/` is served; `lib/`, `bin/`, `data/` and `config.php` stay out of reach. `/etc/nginx/sites-available/berta-web`:
+Only `public/` is served; `lib/`, `bin/`, `data/` and `config.php` stay out of reach. Serve it over **HTTPS**:
+Chrome blocks every download over plain HTTP ("Se ha bloqueado una descarga no segura"), so over HTTP neither the
+job ZIP nor a single KMZ can be downloaded without each user overriding the warning every time. The certificate is
+covered in §5.1. `/etc/nginx/sites-available/berta-web`:
 
 ```
 server {
     listen 80;
     server_name berta.example.org;            # adjust
+    return 301 https://$host$request_uri;     # HTTP only redirects
+}
+
+server {
+    listen 443 ssl http2;                     # nginx 1.24 (Ubuntu 24.04); from 1.25.1: "listen 443 ssl;" + "http2 on;"
+    server_name berta.example.org;            # adjust: the name in the certificate
+    ssl_certificate     /etc/ssl/berta-web/fullchain.pem;
+    ssl_certificate_key /etc/ssl/berta-web/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
     root /opt/berta-web/public;
     index index.html;
     client_max_body_size 55m;                 # screening uploads
@@ -138,6 +151,40 @@ sudo nginx -t && sudo systemctl reload nginx
 
 There is no login: anyone who reaches the site can see and change everything. Restrict access in nginx
 (`allow`/`deny`, or the internal network) if needed.
+
+### 5.1 Certificate
+
+The certificate must be one the users' browsers already trust, for the name they type (`server_name`):
+
+- **From the organization's internal CA** (best for an internal server: managed browsers already trust it). Ask for a
+  certificate for `berta.example.org` and put the certificate followed by the intermediate ones in `fullchain.pem`
+  and the key in `privkey.pem`:
+
+  ```
+  sudo mkdir -p /etc/ssl/berta-web
+  sudo cp berta.crt /etc/ssl/berta-web/fullchain.pem        # certificate + intermediates, in that order
+  sudo cp berta.key /etc/ssl/berta-web/privkey.pem
+  sudo chmod 600 /etc/ssl/berta-web/privkey.pem
+  ```
+
+- **From Let's Encrypt**, if the name is in a public DNS domain the organization controls. The server does not need
+  to be reachable from the internet: the DNS challenge proves the domain with a TXT record. With `certbot` and the
+  DNS provider's plugin (or `--manual`, renewing by hand every 90 days):
+
+  ```
+  sudo apt install certbot
+  sudo certbot certonly --manual --preferred-challenges dns -d berta.example.org
+  sudo ln -s /etc/letsencrypt/live/berta.example.org /etc/ssl/berta-web   # fullchain.pem and privkey.pem
+  ```
+
+  With a DNS plugin, renewal is automatic (`certbot.timer`); add `--deploy-hook "systemctl reload nginx"` so nginx
+  picks the new certificate up.
+
+A self-signed certificate is not a solution: every user would have to accept a security warning, and Chrome still
+treats the site as not secure.
+
+Check it: `curl -sI https://berta.example.org/api/config.php` answers `200` without certificate errors, and
+`curl -sI http://berta.example.org/` answers `301` to the `https://` address.
 
 ## 6. Worker
 
@@ -174,8 +221,8 @@ sudo -u berta php tests/run.php               # all tests pass (they use their o
 sudo -u berta php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20 -2
 ```
 
-The last command ends with `finished 3/3` and three KMZ files. Then open `http://berta.example.org/`: the table and
-map show the SASSC sensors.
+The last command ends with `finished 3/3` and three KMZ files. Then open `https://berta.example.org/`: the lists and
+map show the SASSC sensors, and the job's ZIP downloads without a warning.
 
 ## 8. Updating
 
@@ -213,3 +260,8 @@ ps -eo user,cmd | grep -E 'php-fpm: pool|berta-worker' | grep -v grep   # both m
 sudo chown -R berta:berta /opt/berta-web/data
 sudo systemctl restart php8.3-fpm berta-worker@1
 ```
+
+**"Se ha bloqueado una descarga no segura"** in Chrome when downloading a ZIP or a KMZ. The site is served over plain
+HTTP, and Chrome blocks downloads over HTTP. Serve it over HTTPS (§5 and §5.1). Until then, each user can choose
+"Conservar" in the download warning every time; with managed Chrome, the `InsecureContentAllowedForUrls` policy
+with the site's address (`http://berta.example.org`) exempts it.
