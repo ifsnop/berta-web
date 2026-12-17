@@ -267,6 +267,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - The base map shows Spain's autonomous communities and provinces and Portugal's regions and districts, not only the
   coast (owner's request, 2026-12-17): Natural Earth 1:10m, about 320 KB (`tools/make-basemap.php`,
   `public/vendor/README.md`).
+- Selected sensors move to their own list, "Seleccionados", above the available ones, instead of being listed in
+  the calculation form; a v2 screening dropped on the lists is added to the project and selected (owner's request,
+  2026-12-17; ARCHITECTURE §7, item 2).
 
 ## Conventions
 

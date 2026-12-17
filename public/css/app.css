@@ -1,21 +1,39 @@
 /* berta-web: a few additions to Bootstrap. */
 
 #map {
-  height: 520px;
+  min-height: 520px; /* and as tall as the two sensor lists next to it */
   border-radius: var(--bs-border-radius);
   background: #dbe9f4; /* sea: there are no map tiles, only the offline land outline */
 }
 
-@media (max-width: 1399.98px) { /* the map goes under the table */
+@media (max-width: 1399.98px) { /* the map goes under the lists */
   #map {
-    height: 380px;
+    min-height: 380px;
   }
 }
 
-/* Tighter than the Bootstrap theme, so the sensor table fits next to the map. */
-#sensor-table .tabulator-cell,
-#sensor-table .tabulator-col-content {
+/* Tighter than the Bootstrap theme, so the sensor tables fit next to the map. */
+#sensor-lists .tabulator-cell,
+#sensor-lists .tabulator-col-content {
   padding: 0.4rem 0.45rem;
+}
+
+/* A click on a row moves the sensor to the other list. */
+#sensor-lists .tabulator-row:not(.sensor-unavailable) {
+  cursor: pointer;
+}
+
+/* The selected list is where a screening is dropped. */
+.selected-box {
+  border: 2px dashed transparent;
+  border-radius: var(--bs-border-radius);
+  margin: -0.5rem;
+  padding: 0.5rem;
+}
+
+.selected-box.drop-active {
+  border-color: var(--bs-primary);
+  background: var(--bs-primary-bg-subtle);
 }
 
 .tabulator-row.sensor-unavailable {
@@ -28,7 +46,8 @@
   text-underline-offset: 3px;
 }
 
-.sensor-actions .btn {
+.sensor-actions .btn,
+.sensor-move .btn {
   --bs-btn-padding-y: 0;
   --bs-btn-padding-x: 0.35rem;
   --bs-btn-font-size: 0.8rem;

@@ -31,7 +31,7 @@ export class CalculationForm {
   setSensors(names) {
     this.sensors = names;
     this.el('calc-count').textContent = String(names.length);
-    this.el('calc-sensors').textContent = names.length ? names.join(', ') : 'Elige sensores en la tabla o en el mapa.';
+    this.el('calc-sensors').classList.toggle('d-none', names.length > 0); // the list itself is under "Seleccionados"
     this.#update();
   }
 

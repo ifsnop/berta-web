@@ -220,14 +220,20 @@ over the primary of `x.rdb` (as in BERTA, change J).
 A single page (`public/index.html`) with four areas:
 
 1. **Project**: selector with create, rename, delete and reset.
-2. **Sensors**: table (filter, sort, multiple selection) and map with each sensor's position and range circle.
-   Sensors can also be selected from the map. From here the range is changed, sensors are renamed or reset, and
-   screenings are uploaded. Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado,
-   subido). The range is edited in the table with a double click (a single click selects the row); renaming and
-   deleting are buttons on the project's own sensors. Changes are confirmed in Bootstrap modals.
-   Filters by kind (Primario, Secundario, Modo S) and usage (Civil, Militar, Otros) apply to the table and the map
-   and are kept in `localStorage`; **a selected sensor is always shown**, whatever the filters, and hides when
-   deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
+2. **Sensors**: two lists, **Seleccionados** (the sensors chosen for the calculation) above **Disponibles** (the
+   rest), and a map with each sensor's position and range circle (selected ones in red). A click on a row, or its
+   + / ✕ button, moves the sensor to the other list; the map's popups do the same. The selection is not repeated in
+   the calculation form, which only shows how many there are (owner's request, 2026-12-17). From here the range is
+   changed, sensors are renamed or reset, and screenings are uploaded. Project sensors are told apart from SASSC ones
+   (an "Origen" column: SASSC, modificado, subido). The range is edited in either list with a double click (a single
+   click on it does not move the row); renaming and deleting are buttons on the project's own sensors in the available
+   list. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the lists** (or chosen with "Subir
+   screening") is added to the project and selected; in SASSC a drop is refused with a message, since screenings go
+   into a project.
+   Filters by text, kind (Primario, Secundario, Modo S) and usage (Civil, Militar, Otros) apply to the available
+   list (kind and usage also to the map) and kind and usage are kept in `localStorage`; **a selected sensor is always
+   shown**, whatever the filters, and goes back to the available list (hidden if they exclude it) when deselected.
+   "Añadir los mostrados" selects only the rows the filters show. Kind comes from BERTA's
    `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the
    `.rdb`'s `usage:` line: BERTA's JSON does not carry it, and the calculation does not use it, so the list and the
@@ -243,7 +249,7 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 | Library | For |
 |---|---|
 | Bootstrap 5 | Layout, modals, alerts, progress bars. |
-| Tabulator | Sensor table with filter, sort and selection. |
+| Tabulator | The selected and available sensor lists, with filter and sort. |
 | Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles). It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
 | JSZip + @tmcw/togeojson | Preview of a job's KMZ on the sensor map ("ver en el mapa" in the KMZ list). JSZip is loaded only when a preview is opened. |
 
