@@ -1,20 +1,23 @@
 <?php
-// Builds the offline base map (public/geo/basemap.geojson) from Natural Earth 1:50m GeoJSON (public domain):
+// Builds the offline base map (public/geo/basemap.geojson) from Natural Earth GeoJSON (public domain):
 //
-//   php tools/make-basemap.php ne_50m_land.geojson ne_50m_admin_0_boundary_lines_land.geojson public/geo/basemap.geojson
+//   php tools/make-basemap.php ne_50m_land.geojson ne_50m_admin_0_boundary_lines_land.geojson \
+//       ne_10m_admin_1_states_provinces_lines.geojson public/geo/basemap.geojson
 //
-// Source: https://github.com/nvkelso/natural-earth-vector (geojson/). Land polygons and land borders are clipped to
-// the box below, which holds every real sensor and its range circle (Iberian Peninsula, Balearic and Canary Islands,
-// Madeira, the Azores), and coordinates are rounded to 0.001° (about 100 m). Run once during development: the
-// application never needs internet access.
+// Source: https://github.com/nvkelso/natural-earth-vector (geojson/). Land polygons, land borders and the internal
+// boundaries of the countries in COUNTRIES (Spain: autonomous communities and provinces; Portugal: regions and
+// districts; only 1:10m has them) are clipped to the box below, which holds every real sensor and its range circle
+// (Iberian Peninsula, Balearic and Canary Islands, Madeira, the Azores), and coordinates are rounded to 0.001°
+// (about 100 m). Run once during development: the application never needs internet access.
 
 declare(strict_types=1);
 
 const BOX = ['west' => -32.0, 'south' => 22.0, 'east' => 14.0, 'north' => 48.0];
 const DECIMALS = 3;
+const COUNTRIES = ['ESP', 'PRT'];
 
-if ($argc !== 4) {
-    fwrite(STDERR, "Usage: php tools/make-basemap.php LAND.geojson BORDERS.geojson OUT.geojson\n");
+if ($argc !== 5) {
+    fwrite(STDERR, "Usage: php tools/make-basemap.php LAND.geojson BORDERS.geojson PROVINCES.geojson OUT.geojson\n");
     exit(2);
 }
 
@@ -184,20 +187,41 @@ foreach (features($argv[1]) as $feature) {
     }
 }
 
-$borders = [];
-foreach (features($argv[2]) as $feature) {
-    $geometry = $feature['geometry'];
-    $lines = 'LineString' === $geometry['type'] ? [$geometry['coordinates']] : $geometry['coordinates'];
-    foreach ($lines as $line) {
-        foreach (clipLine($line) as $part) {
-            $borders[] = $part;
+/** @return list<list<array{0: float, 1: float}>> the line features, clipped to the box */
+function lines(array $features): array
+{
+    $out = [];
+    foreach ($features as $feature) {
+        $geometry = $feature['geometry'];
+        $lines = 'LineString' === $geometry['type'] ? [$geometry['coordinates']] : $geometry['coordinates'];
+        foreach ($lines as $line) {
+            foreach (clipLine($line) as $part) {
+                $out[] = $part;
+            }
         }
     }
+    return $out;
 }
 
+$borders = lines(features($argv[2]));
+
+// Internal boundaries: "Admin-1 region boundary" separates regions (Spain's autonomous communities), "Admin-1
+// boundary" separates provinces (districts in Portugal) inside one. A line with no name on either side is no boundary
+// between two of them: lines across the sea (Valencia to the Balearic Islands, Tenerife to Gran Canaria) and stubs
+// on the coast.
+$internal = array_filter(features($argv[3]), fn (array $f): bool => in_array($f['properties']['ADM0_A3'], COUNTRIES, true)
+    && ('' !== (string) $f['properties']['NAME_L'] || '' !== (string) $f['properties']['NAME_R']));
+$regions = lines(array_filter($internal, fn (array $f): bool => 'Admin-1 region boundary' === $f['properties']['FEATURECLA']));
+$provinces = lines(array_filter($internal, fn (array $f): bool => 'Admin-1 boundary' === $f['properties']['FEATURECLA']));
+
+$multiLine = fn (string $kind, array $lines): array => ['type' => 'Feature', 'properties' => ['kind' => $kind],
+    'geometry' => ['type' => 'MultiLineString', 'coordinates' => $lines]];
 $out = ['type' => 'FeatureCollection', 'features' => [
     ['type' => 'Feature', 'properties' => ['kind' => 'land'], 'geometry' => ['type' => 'MultiPolygon', 'coordinates' => $land]],
-    ['type' => 'Feature', 'properties' => ['kind' => 'border'], 'geometry' => ['type' => 'MultiLineString', 'coordinates' => $borders]],
+    $multiLine('province', $provinces),
+    $multiLine('region', $regions),
+    $multiLine('border', $borders),
 ]];
-file_put_contents($argv[3], json_encode($out, JSON_THROW_ON_ERROR) . "\n");
-printf("%d land polygons, %d border lines, %d bytes\n", count($land), count($borders), filesize($argv[3]));
+file_put_contents($argv[4], json_encode($out, JSON_THROW_ON_ERROR) . "\n");
+printf("%d land polygons, %d border lines, %d region lines, %d province lines, %d bytes\n", count($land),
+    count($borders), count($regions), count($provinces), filesize($argv[4]));

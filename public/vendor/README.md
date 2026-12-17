@@ -14,8 +14,11 @@ Source-map comments were removed (the `.map` files are not copied).
 
 ## Base map
 
-`public/geo/basemap.geojson`: land and land borders from [Natural Earth](https://www.naturalearthdata.com/) 1:50m
-(public domain), version 5.2.0, taken as GeoJSON from https://github.com/nvkelso/natural-earth-vector (`geojson/
-ne_50m_land.geojson`, `geojson/ne_50m_admin_0_boundary_lines_land.geojson`). Clipped to 32° W – 14° E, 22° N – 48° N
-(every real sensor and its range circle: Iberian Peninsula, Balearic and Canary Islands, Madeira, the Azores) and
-rounded to 0.001° with `php tools/make-basemap.php`.
+`public/geo/basemap.geojson`: land, land borders and internal boundaries (Spain: autonomous communities and
+provinces; Portugal: regions and districts) from [Natural Earth](https://www.naturalearthdata.com/) 1:10m (public
+domain), version 5.2.0, taken as GeoJSON from https://github.com/nvkelso/natural-earth-vector (`geojson/
+ne_10m_land.geojson`, `geojson/ne_10m_admin_0_boundary_lines_land.geojson`,
+`geojson/ne_10m_admin_1_states_provinces_lines.geojson`). Province lines only exist at 1:10m, and the land is 1:10m
+too so they meet the coast. Clipped to 32° W – 14° E, 22° N – 48° N (every real sensor and its range circle: Iberian
+Peninsula, Balearic and Canary Islands, Madeira, the Azores), without the internal lines that are not between two
+provinces (across the sea, coast stubs), and rounded to 0.001° with `php tools/make-basemap.php` (about 320 KB).

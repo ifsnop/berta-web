@@ -137,11 +137,15 @@ export class SensorPicker {
     fetch('geo/basemap.geojson')
       .then((r) => r.json())
       .then((geo) => {
+        const styles = {
+          land: { stroke: false, fillColor: '#efe9dc', fillOpacity: 1 }, // no outline: it would show the clip box
+          province: { color: '#c8bda7', weight: 0.7, fill: false },
+          region: { color: '#b5a88f', weight: 0.9, fill: false }, // autonomous communities
+          border: { color: '#9b8f7a', weight: 1, dashArray: '3 3', fill: false },
+        };
         L.geoJSON(geo, {
           interactive: false,
-          style: (f) => (f.properties.kind === 'land'
-            ? { stroke: false, fillColor: '#efe9dc', fillOpacity: 1 } // no outline: it would show the clip box
-            : { color: '#9b8f7a', weight: 0.8, dashArray: '3 3', fill: false }),
+          style: (f) => styles[f.properties.kind] ?? styles.border,
         }).addTo(this.map).bringToBack();
       })
       .catch(() => { /* the map still works without the outline */ });

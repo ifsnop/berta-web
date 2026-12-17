@@ -152,7 +152,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
      buttons to cancel, relaunch (failed or cancelled), delete, download the ZIP and see the list of KMZ. Polls every `poll_ms` while there
      are queued or running jobs, and every 30 s otherwise.
 5. Offline base map in `public/geo/basemap.geojson`, built once during development with `tools/make-basemap.php` (no internet at run time) from Natural Earth
-   1:50m (public domain): land and borders clipped to about 22..48° N, −32..14° E. It must cover every real
+   (public domain): land, borders and, for Spain and Portugal, province boundaries, clipped to about 22..48° N,
+   −32..14° E. It must cover every real
    sensor and its range circle: the real data has radars in the Canary Islands (27.9° N), Madeira and the Azores
    (−27.1° E), which `berta/tests/measurements/data/iberia-basemap.json` (−14..10° E, 32..48° N) does not cover.
    Record the source and the clipping in `public/vendor/README.md`.
@@ -263,6 +264,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - A directory under `data/` that cannot be created or written to gives an error naming the user berta-web runs as
   and the owner and mode of the directory, with a pointer to `docs/INSTALL.md` (an installation done as root left
   `data/` owned by root, 2026-12-17). `tests/test_paths.php`; `docs/INSTALL.md` §2 and §9.
+- The base map shows Spain's autonomous communities and provinces and Portugal's regions and districts, not only the
+  coast (owner's request, 2026-12-17): Natural Earth 1:10m, about 320 KB (`tools/make-basemap.php`,
+  `public/vendor/README.md`).
 
 ## Conventions
 
