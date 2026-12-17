@@ -36,6 +36,19 @@ sudo composer install --no-dev --working-dir=berta
 sudo mkdir data && sudo chown berta:berta data
 ```
 
+**Installing as root.** Installing the code as root is fine (root owns everything except `data/`), but nothing that
+touches the data may run as root: PHP-FPM never runs a pool as root, so a `data/` owned by root, or a directory
+created in it by hand as root, cannot be written by the web, and directories the worker creates as root cannot be
+changed from the web. So:
+
+- `data/` and everything in it belongs to `berta` (`sudo chown -R berta:berta /opt/berta-web/data` fixes an
+  installation that got it wrong). Do not create its subdirectories by hand: berta-web creates them on first use.
+- The PHP-FPM pool (§4) and the worker (§6) run as `berta`; to use another user (`www-data`, say), change both, and
+  the cleanup unit, to that user.
+- Scripts in `bin/` that use the data run as that user too: `sudo -u berta php bin/enqueue.php …`, never as root.
+
+Check it with `sudo -u berta touch /opt/berta-web/data/.check && sudo rm /opt/berta-web/data/.check`.
+
 ### Access to the SASSC data
 
 The user must be able to read the SASSC directory and every directory above it. The production data is
@@ -187,4 +200,16 @@ is identical to the SASSC screening, after its `.rdb` is pointed at the SASSC fi
 ```
 sudo -u berta php bin/remove-copied-screenings.php --dry-run
 sudo -u berta php bin/remove-copied-screenings.php
+```
+
+## 9. Troubleshooting
+
+**"Cannot create directory …/data/projects"** (or "Cannot write to directory …"). The message says which user
+berta-web runs as and who owns the directory. Almost always `data/`, or a directory in it, belongs to root because
+something was done as root. Give it to the service user and restart (§2, *Installing as root*):
+
+```
+ps -eo user,cmd | grep -E 'php-fpm: pool|berta-worker' | grep -v grep   # both must show the same user
+sudo chown -R berta:berta /opt/berta-web/data
+sudo systemctl restart php8.3-fpm berta-worker@1
 ```

@@ -260,6 +260,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - Old jobs are never deleted automatically (owner's decision, 2026-12-16; phase 5, item 2).
 - SASSC screenings are never copied into a project (owner's decision, 2026-12-16; phase 3, item 3).
   `bin/remove-copied-screenings.php` removes the copies that earlier versions made (`tests/test_remove_copied_screenings.php`).
+- A directory under `data/` that cannot be created or written to gives an error naming the user berta-web runs as
+  and the owner and mode of the directory, with a pointer to `docs/INSTALL.md` (an installation done as root left
+  `data/` owned by root, 2026-12-17). `tests/test_paths.php`; `docs/INSTALL.md` §2 and §9.
 
 ## Conventions
 
