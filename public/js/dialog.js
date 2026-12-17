@@ -22,6 +22,8 @@ function build() {
       </form>
     </div>`;
   document.body.append(root);
+  // Never a native submit (it would reload the page), even while the modal is closing and no dialog listens.
+  root.querySelector('form').addEventListener('submit', (e) => e.preventDefault());
   return { root, instance: new bootstrap.Modal(root) };
 }
 

@@ -53,6 +53,11 @@ final class Paths
         return $this->dir($this->data() . '/cache');
     }
 
+    public function selections(): string
+    {
+        return $this->dir($this->data() . '/selections');
+    }
+
     public function tmp(): string
     {
         return $this->dir($this->data() . '/tmp');

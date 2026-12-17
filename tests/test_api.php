@@ -150,4 +150,22 @@ eq(['SASSC', 'demo2'], array_column(http('GET', 'api/projects.php')[1], 'name'),
 eq(200, http('DELETE', 'api/projects.php?p=demo2')[0], 'project deleted');
 eq(404, http('GET', 'api/sensors.php?p=demo2')[0], 'deleted project: 404');
 
+// Saved selections (global).
+eq([200, []], array_slice(http('GET', 'api/selections.php'), 0, 2), 'selections: none at first');
+[$code, $sel] = http('POST', 'api/selections.php', '{"name":"drna centro","sensors":["paracuellos1","barajas"]}');
+eq(201, $code, 'selection created: 201');
+eq(['barajas', 'paracuellos1'], $sel['sensors'], 'selection sensors sorted');
+eq(409, http('POST', 'api/selections.php', '{"name":"DRNA Centro"}')[0], 'selection name taken: 409');
+eq(400, http('POST', 'api/selections.php', '{"name":"x","sensors":["../x"]}')[0], 'invalid sensor in a selection: 400');
+eq(400, http('POST', 'api/selections.php', '{"sensors":[]}')[0], 'selection without a name: 400');
+[$code, $sel2] = http('PATCH', "api/selections.php?id={$sel['id']}", '{"sensors":["alcolea","barajas","madrid"]}');
+eq([200, ['alcolea', 'barajas', 'madrid'], 'drna centro'], [$code, $sel2['sensors'], $sel2['name']], 'selection sensors replaced, name kept');
+[$code, $sel2] = http('PATCH', "api/selections.php?id={$sel['id']}", '{"name":"DRNA centro"}');
+eq([200, 'DRNA centro', ['alcolea', 'barajas', 'madrid']], [$code, $sel2['name'], $sel2['sensors']], 'selection renamed, sensors kept');
+eq(['DRNA centro'], array_column(http('GET', 'api/selections.php')[1], 'name'), 'selections listed');
+eq(404, http('PATCH', 'api/selections.php?id=0123456789ab', '{"name":"y"}')[0], 'unknown selection: 404');
+eq(400, http('DELETE', 'api/selections.php?id=..%2Fx')[0], 'invalid selection id: 400');
+eq(200, http('DELETE', "api/selections.php?id={$sel['id']}")[0], 'selection deleted');
+eq(404, http('DELETE', "api/selections.php?id={$sel['id']}")[0], 'deleting it again: 404');
+
 finish();

@@ -1,39 +1,62 @@
 /* berta-web: a few additions to Bootstrap. */
 
-#map {
-  min-height: 520px; /* and as tall as the two sensor lists next to it */
+#map,
+#preview-map {
+  height: 520px;
   border-radius: var(--bs-border-radius);
   background: #dbe9f4; /* sea: there are no map tiles, only the offline land outline */
 }
 
-@media (max-width: 1399.98px) { /* the map goes under the lists */
+@media (max-width: 1399.98px) { /* the map goes under the table */
   #map {
-    min-height: 380px;
+    height: 380px;
   }
 }
 
-/* Tighter than the Bootstrap theme, so the sensor tables fit next to the map. */
-#sensor-lists .tabulator-cell,
-#sensor-lists .tabulator-col-content {
+/* Tighter than the Bootstrap theme, so the sensor table fits next to the map. */
+#sensor-table .tabulator-cell,
+#sensor-table .tabulator-col-content {
   padding: 0.4rem 0.45rem;
 }
 
-/* A click on a row moves the sensor to the other list. */
-#sensor-lists .tabulator-row:not(.sensor-unavailable) {
-  cursor: pointer;
+#preview-map {
+  height: 640px;
 }
 
-/* The selected list is where a screening is dropped. */
-.selected-box {
-  border: 2px dashed transparent;
-  border-radius: var(--bs-border-radius);
-  margin: -0.5rem;
-  padding: 0.5rem;
-}
-
-.selected-box.drop-active {
-  border-color: var(--bs-primary);
+/* A screening is dropped on the sensor card. */
+#sensors-card.drop-active {
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: -2px;
   background: var(--bs-primary-bg-subtle);
+}
+
+/* Chosen sensors: a name and an × to untick it. */
+.sensor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-pill);
+  background: var(--bs-tertiary-bg);
+}
+
+.sensor-chip .btn-close {
+  width: 0.5rem;
+  height: 0.5rem;
+  padding: 0.15rem;
+  background-size: 0.5rem;
+}
+
+.sensor-chip-added { /* ticked, not yet saved in the selection in use */
+  border-color: var(--bs-success);
+  background: var(--bs-success-bg-subtle);
+}
+
+#chosen-list {
+  max-height: 14rem;
+  overflow-y: auto;
 }
 
 .tabulator-row.sensor-unavailable {
@@ -46,8 +69,7 @@
   text-underline-offset: 3px;
 }
 
-.sensor-actions .btn,
-.sensor-move .btn {
+.sensor-actions .btn {
   --bs-btn-padding-y: 0;
   --bs-btn-padding-x: 0.35rem;
   --bs-btn-font-size: 0.8rem;

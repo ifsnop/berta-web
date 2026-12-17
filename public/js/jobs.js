@@ -37,7 +37,11 @@ export class JobList {
     let active = false;
     try {
       const jobs = await api.jobs();
-      active = jobs.some((j) => j.status.state === 'queued' || j.status.state === 'running');
+      const busy = jobs.filter((j) => j.status.state === 'queued' || j.status.state === 'running').length;
+      active = busy > 0;
+      const badge = document.getElementById('jobs-badge'); // on the "Trabajos" tab
+      badge.textContent = String(busy);
+      badge.classList.toggle('d-none', !busy);
       this.#render(jobs);
       document.getElementById('jobs-updated').textContent = `Actualizado ${new Date().toLocaleTimeString('es-ES')}`;
     } catch (e) {

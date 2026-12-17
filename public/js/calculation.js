@@ -29,9 +29,7 @@ export class CalculationForm {
   }
 
   setSensors(names) {
-    this.sensors = names;
-    this.el('calc-count').textContent = String(names.length);
-    this.el('calc-sensors').classList.toggle('d-none', names.length > 0); // the list itself is under "Seleccionados"
+    this.sensors = names; // shown in the "Sensores elegidos" panel (selections.js)
     this.#update();
   }
 
@@ -51,7 +49,7 @@ export class CalculationForm {
     const mono = this.el('opt-mono').checked;
     const multi = this.el('opt-multi').checked;
     if (!this.sensors.length) {
-      return { problem: 'Elige al menos un sensor.' };
+      return { problem: 'Marca al menos un sensor.' };
     }
     if (Object.values(steps).some(Number.isNaN)) {
       return { problem: 'Los niveles deben ser números enteros.' };

@@ -267,9 +267,14 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - The base map shows Spain's autonomous communities and provinces and Portugal's regions and districts, not only the
   coast (owner's request, 2026-12-17): Natural Earth 1:10m, about 320 KB (`tools/make-basemap.php`,
   `public/vendor/README.md`).
-- Selected sensors move to their own list, "Seleccionados", above the available ones, instead of being listed in
-  the calculation form; a v2 screening dropped on the lists is added to the project and selected (owner's request,
-  2026-12-17; ARCHITECTURE §7, item 2).
+- Two lists (selected and available) were tried on 2026-12-17 and dropped the same day: the owner found them not
+  practical. Back to one table with check boxes (owner's request, 2026-12-17; ARCHITECTURE §7):
+  - Tabs: "Sensores y cálculo", "Selecciones", "Trabajos" (with its own map for the KMZ preview).
+  - The ticked sensors show as chips with an × under "Sensores elegidos".
+  - Saved selections ("drna centro"): global, one file each in `data/selections/`, `api/selections.php`; create,
+    rename, delete, add and remove sensors, confirmed with "Guardar cambios" or undone with "Cancelar".
+    `tests/test_selections.php`, and the selection checks in `tests/test_api.php`.
+  - A v2 screening dropped on the sensor card is added to the project and ticked.
 
 ## Conventions
 

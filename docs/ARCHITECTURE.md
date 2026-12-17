@@ -68,6 +68,7 @@ berta-web/
     │       ├── log.txt         BERTA's stderr
     │       ├── cancel          if present, the worker stops the job
     │       └── output/{MONO,MULTI}/…kmz
+    ├── selections/<id>.json    a saved sensor selection: {id, name, sensors, created, updated}; global, not per project
     ├── tmp/                    uploads being validated (same file system as projects/)
     └── cache/                  BERTA's cache, shared by all jobs
 ```
@@ -203,6 +204,10 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, grouping}`. |
 | `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |
 | `GET  api/download.php?id=[&f=]` | ZIP of the job or a single KMZ. |
+| `GET  api/selections.php` | The saved sensor selections, by name: `[{id, name, sensors, created, updated}]`. |
+| `POST api/selections.php` | Create `{name, sensors}`: 201; 409 if the name is taken (ignoring case). |
+| `PATCH api/selections.php?id=` | Rename and/or replace the sensors `{name?, sensors?}`. |
+| `DELETE api/selections.php?id=` | Delete. |
 
 Changes to `SASSC` (and the project name `sassc`, in any case) are rejected with 409; a name already taken, 409; an
 unknown project or sensor, 404.
@@ -217,44 +222,55 @@ over the primary of `x.rdb` (as in BERTA, change J).
 
 ## 7. Interface
 
-A single page (`public/index.html`) with four areas:
+A single page (`public/index.html`): the project bar on top, and three tabs under it (owner's request, 2026-12-17:
+one page could not hold the sensors, the jobs and the saved selections at once). The tab shown is kept in the
+address (`#sensores`, `#selecciones`, `#trabajos`).
 
-1. **Project**: selector with create, rename, delete and reset.
-2. **Sensors**: two lists, **Seleccionados** (the sensors chosen for the calculation) above **Disponibles** (the
-   rest), and a map with each sensor's position and range circle (selected ones in red). A click on a row, or its
-   + / ✕ button, moves the sensor to the other list; the map's popups do the same. The selection is not repeated in
-   the calculation form, which only shows how many there are (owner's request, 2026-12-17). From here the range is
-   changed, sensors are renamed or reset, and screenings are uploaded. Project sensors are told apart from SASSC ones
-   (an "Origen" column: SASSC, modificado, subido). The range is edited in either list with a double click (a single
-   click on it does not move the row); renaming and deleting are buttons on the project's own sensors in the available
-   list. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the lists** (or chosen with "Subir
-   screening") is added to the project and selected; in SASSC a drop is refused with a message, since screenings go
-   into a project.
-   Filters by text, kind (Primario, Secundario, Modo S) and usage (Civil, Militar, Otros) apply to the available
-   list (kind and usage also to the map) and kind and usage are kept in `localStorage`; **a selected sensor is always
-   shown**, whatever the filters, and goes back to the available list (hidden if they exclude it) when deselected.
-   "Añadir los mostrados" selects only the rows the filters show. Kind comes from BERTA's
+1. **Project** (top bar, the context of every tab): selector with create, rename, delete and reset.
+2. **Sensors** ("Sensores y cálculo" tab, left): one table with a check box per sensor (filter, sort, multiple
+   selection) and a map with each sensor's position and range circle (ticked ones in red). Sensors can also be
+   ticked from the map. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
+   Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range is
+   edited in the table with a double click (a single click ticks the row); renaming and deleting are buttons on the
+   project's own sensors. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**
+   (or chosen with "Subir screening") is added to the project and ticked; in SASSC a drop is refused with a message,
+   since screenings go into a project.
+   Filters by kind (Primario, Secundario, Modo S) and usage (Civil, Militar, Otros) apply to the table and the map
+   and are kept in `localStorage`; **a selected sensor is always shown**, whatever the filters, and hides when
+   deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
    `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the
    `.rdb`'s `usage:` line: BERTA's JSON does not carry it, and the calculation does not use it, so the list and the
    calculation cannot disagree.
-3. **New calculation**: steps (min, max, step; default 0, 400, 10), multi-radar (`-2`), single-radar (`-1`) and
-   cone of silence (`-c`) check boxes, and the grouping of the single-radar output (by level or by sensor; only
-   enabled with `-1`). The Calculate button queues the job.
-4. **Jobs**: list with state, progress bar, levels and sensors in progress, time left, and buttons to cancel,
-   relaunch, download the ZIP and see the KMZ files.
+3. **Chosen sensors and saved selections** ("Sensores y cálculo" tab, right): the ticked sensors as chips, each with
+   an × that unticks it. They can be saved as a **named selection** ("drna centro" = paracuellos1, paracuellos2,
+   alcolea, barajas, madrid). Selections are global, not per project: each project ticks the sensors of it that it
+   has, and the panel says which it lacks. Choosing one in the "Selección" dropdown ticks exactly its sensors; with a
+   selection in use, ticking or unticking shows "cambios sin guardar" with what was added and removed, and
+   **Guardar cambios** writes them or **Cancelar** goes back to the last saved state. Sensors the project lacks are
+   kept when saving. Switching to another selection with unsaved changes asks first; switching project keeps them.
+   The selection in use is kept in `localStorage`.
+4. **New calculation** (same tab, under the chosen sensors): steps (min, max, step; default 0, 400, 10), multi-radar
+   (`-2`), single-radar (`-1`) and cone of silence (`-c`) check boxes, and the grouping of the single-radar output
+   (by level or by sensor; only enabled with `-1`). The Calculate button queues the job for the ticked sensors.
+5. **Selections** ("Selecciones" tab): every saved selection with its sensors, and Nueva (with the sensors ticked
+   now), Usar (ticks them and goes to the first tab), Renombrar and Borrar.
+6. **Jobs** ("Trabajos" tab; the tab shows how many are queued or running): list with state, progress bar, levels
+   and sensors in progress, time left, and buttons to cancel, relaunch, download the ZIP and see the KMZ files, next
+   to a preview map of its own ("ver en el mapa").
 
 Libraries (copied into `public/vendor/`, with version and licence in `public/vendor/README.md`):
 
 | Library | For |
 |---|---|
 | Bootstrap 5 | Layout, modals, alerts, progress bars. |
-| Tabulator | The selected and available sensor lists, with filter and sort. |
+| Tabulator | Sensor table with filter, sort and selection. |
 | Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles). It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
-| JSZip + @tmcw/togeojson | Preview of a job's KMZ on the sensor map ("ver en el mapa" in the KMZ list). JSZip is loaded only when a preview is opened. |
+| JSZip + @tmcw/togeojson | Preview of a job's KMZ on the preview map of the jobs tab ("ver en el mapa" in the KMZ list). JSZip is loaded only when a preview is opened. |
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),
-`projects.js`, `sensors.js`, `calculation.js`, `jobs.js`, `dialog.js` (modals), `preview.js` (KMZ preview: the
+`projects.js`, `sensors.js`, `selections.js` (chosen sensors and saved selections), `calculation.js`, `jobs.js`,
+`dialog.js` (modals), `map.js` (a Leaflet map on the offline base map), `preview.js` (KMZ preview: the
 multi-radar result folder of a multi-radar KMZ, everything in a single-radar one; BERTA-INTERFACE §4). The chosen project is kept in
 `localStorage`; the project and sensor lists are read again when the page comes back into view. Bootstrap, Tabulator and Leaflet are loaded as classic
 scripts (globals).
@@ -298,10 +314,10 @@ berta-web/
 ├── public/               ← DocumentRoot
 │   ├── index.html
 │   ├── css/  js/  vendor/  geo/basemap.geojson  favicon.svg
-│   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php
+│   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php  selections.php
 ├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php
 │                         Berta.php (calls to main.php)  Sensors.php  Queue.php  Worker.php  Projects.php
-│                         Rdb.php (reads and changes one line of an .rdb)  Cleanup.php
+│                         Rdb.php (reads and changes one line of an .rdb)  Cleanup.php  Selections.php
 │                         InvalidRequest.php (4xx)  BertaError.php
 ├── bin/                  berta-worker.php [--until-empty]  berta-web-cleanup.php  enqueue.php (command line)
 ├── tools/                make-basemap.php (builds geo/basemap.geojson from Natural Earth, once)

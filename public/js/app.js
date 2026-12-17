@@ -1,5 +1,6 @@
-// Entry point: loads the configuration, the projects and the current project's sensors, and wires the project bar,
-// the sensor picker, the calculation form and the job list together.
+// Entry point: loads the configuration, the projects, the saved selections and the current project's sensors, and
+// wires the project bar, the sensor picker, the chosen-sensors panel, the calculation form, the job list and the
+// tabs together.
 
 import { api, notify } from './api.js';
 import { SensorPicker } from './sensors.js';
@@ -7,6 +8,8 @@ import { CalculationForm } from './calculation.js';
 import { JobList } from './jobs.js';
 import { ProjectBar } from './projects.js';
 import { KmzPreview } from './preview.js';
+import { Selections } from './selections.js';
+import { baseMap } from './map.js';
 
 async function start() {
   let config;
@@ -16,11 +19,20 @@ async function start() {
     notify(`No se puede cargar la configuración: ${e.message}`);
     return;
   }
-  const picker = new SensorPicker((names) => form.setSensors(names));
-  const preview = new KmzPreview(picker.map);
-  const jobs = new JobList(config.poll_ms, (url, title) => preview.show(url, title), config.old_job_days);
+  const showTab = setUpTabs();
+  const picker = new SensorPicker((names) => {
+    form.setSensors(names);
+    selections.setTicked(names);
+  });
+  const selections = new Selections(picker, showTab);
+  const preview = new KmzPreview(baseMap('preview-map'));
+  const jobs = new JobList(config.poll_ms, async (url, title) => {
+    document.getElementById('preview-hint').classList.add('d-none');
+    await preview.show(url, title);
+  }, config.old_job_days);
   picker.uploadMax = config.upload_max_bytes;
   const showSensors = async () => {
+    selections.beforeProjectLoad();
     try {
       await picker.load(await api.sensors(bar.current), bar.current, bar.readonly);
     } catch (e) {
@@ -30,19 +42,40 @@ async function start() {
         await picker.load(await api.sensors(bar.current), bar.current, bar.readonly);
       }
     }
+    selections.projectLoaded();
   };
   const bar = new ProjectBar(showSensors);
   const form = new CalculationForm(config, () => bar.current, () => jobs.refresh());
   jobs.refresh();
-  await bar.load();
+  await Promise.all([bar.load(), selections.load()]);
   await showSensors();
-  // Others may change the project meanwhile: read the sensors again when the page comes back into view.
+  selections.restore();
+  // Others may change the projects and selections meanwhile: read them again when the page comes back into view.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      bar.load().then(showSensors);
+      Promise.all([bar.load(), selections.load()]).then(showSensors);
       jobs.refresh();
     }
   });
+}
+
+/**
+ * Bootstrap tabs; the one shown is kept in the address (#sensores, #selecciones, #trabajos), so a reload or a link
+ * opens it. @return {function(string): void} shows a tab by name
+ */
+function setUpTabs() {
+  const show = (name) => {
+    const button = document.getElementById(`tab-${name}`);
+    if (button) {
+      bootstrap.Tab.getOrCreateInstance(button).show();
+    }
+  };
+  for (const button of document.querySelectorAll('[data-bs-toggle="tab"]')) {
+    button.addEventListener('shown.bs.tab', () => history.replaceState(null, '', `#${button.id.slice(4)}`));
+  }
+  show(location.hash.slice(1));
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  return show;
 }
 
 start();

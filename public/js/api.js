@@ -56,6 +56,10 @@ export const api = {
     return request('POST', `sensors.php?p=${encodeURIComponent(project)}${replace ? '&replace=1' : ''}`, form);
   },
   deleteSensor: (project, sensor) => request('DELETE', sensorPath(project, sensor)),
+  selections: () => request('GET', 'selections.php'),
+  createSelection: (name, sensors) => request('POST', 'selections.php', { name, sensors }),
+  updateSelection: (id, changes) => request('PATCH', `selections.php?id=${encodeURIComponent(id)}`, changes),
+  deleteSelection: (id) => request('DELETE', `selections.php?id=${encodeURIComponent(id)}`),
   zipUrl: (id) => `api/download.php?id=${encodeURIComponent(id)}`,
   fileUrl: (id, path) => `api/download.php?id=${encodeURIComponent(id)}&f=${encodeURIComponent(path)}`,
 };

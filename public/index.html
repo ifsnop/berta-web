@@ -28,10 +28,29 @@
   <main class="container-fluid">
     <div id="alerts" class="position-fixed top-0 end-0 p-3" style="z-index: 2000; max-width: 32rem;"></div>
 
-    <div class="row g-3">
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="tab-sensores" data-bs-toggle="tab" data-bs-target="#pane-sensores" type="button"
+                role="tab" aria-controls="pane-sensores" aria-selected="true">Sensores y cálculo</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-selecciones" data-bs-toggle="tab" data-bs-target="#pane-selecciones" type="button"
+                role="tab" aria-controls="pane-selecciones" aria-selected="false">Selecciones
+          <span class="badge rounded-pill text-bg-secondary" id="selections-badge">0</span></button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-trabajos" data-bs-toggle="tab" data-bs-target="#pane-trabajos" type="button"
+                role="tab" aria-controls="pane-trabajos" aria-selected="false">Trabajos
+          <span class="badge rounded-pill text-bg-primary d-none" id="jobs-badge" title="Trabajos en cola o calculando"></span></button>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="pane-sensores" role="tabpanel" aria-labelledby="tab-sensores" tabindex="0">
+        <div class="row g-3">
       <!-- Sensores: tabla y mapa -->
       <section class="col-xl-8" aria-labelledby="sensors-title">
-        <div class="card h-100">
+        <div class="card h-100" id="sensors-card">
           <div class="card-header d-flex align-items-center gap-2 flex-wrap">
             <h2 class="h6 mb-0 me-auto" id="sensors-title">Sensores</h2>
             <input type="search" class="form-control form-control-sm w-auto" id="sensor-filter"
@@ -40,6 +59,7 @@
                     title="Añade un sensor al proyecto a partir de un screening versión 2">Subir screening</button>
             <input type="file" class="d-none" id="sensor-upload-file" accept=".scr,.txt,text/plain">
             <div class="w-100 small text-body-secondary" id="project-info"></div>
+            <div class="w-100 small text-body-secondary" id="drop-hint"></div>
             <div class="w-100 d-flex flex-wrap align-items-center gap-2 small" id="sensor-filters">
               <span class="text-body-secondary">Tipo</span>
               <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por tipo">
@@ -59,42 +79,51 @@
                 <input type="checkbox" class="btn-check" id="usage-other" data-usage="other" autocomplete="off" checked>
                 <label class="btn btn-outline-secondary" for="usage-other" title="Otros usos (por ejemplo, simulado) o sin uso indicado">Otros</label>
               </div>
-              <span class="text-body-secondary ms-auto" id="sensor-count" aria-live="polite" title="Sensores en la lista de disponibles"></span>
+              <span class="text-body-secondary ms-auto" id="sensor-count" aria-live="polite"></span>
             </div>
           </div>
           <div class="card-body">
             <div class="row g-3">
-              <div class="col-xxl-8" id="sensor-lists">
-                <div class="selected-box mb-3" id="selected-box" aria-labelledby="selected-title">
-                  <div class="d-flex align-items-center gap-2 mb-1">
-                    <h3 class="h6 mb-0 me-auto" id="selected-title">Seleccionados
-                      <span class="badge text-bg-danger" id="selected-count">0</span></h3>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="sensor-clear" disabled>Quitar todos</button>
-                  </div>
-                  <div id="selected-table"></div>
-                  <div class="small text-body-secondary mt-1" id="drop-hint"></div>
-                </div>
-                <div class="d-flex align-items-center gap-2 mb-1">
-                  <h3 class="h6 mb-0 me-auto">Disponibles</h3>
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="sensor-add-shown"
-                          title="Añade a los seleccionados todos los sensores que muestran los filtros">Añadir los mostrados</button>
-                </div>
-                <div id="sensor-table"></div>
-              </div>
-              <div class="col-xxl-4 d-flex"><div id="map" class="flex-grow-1" role="region" aria-label="Mapa de sensores"></div></div>
+              <div class="col-xxl-8"><div id="sensor-table"></div></div>
+              <div class="col-xxl-4"><div id="map" role="region" aria-label="Mapa de sensores"></div></div>
             </div>
           </div>
         </div>
       </section>
 
       <!-- Nuevo cálculo -->
-      <section class="col-xl-4" aria-labelledby="calc-title">
-        <form class="card h-100" id="calc-form" novalidate>
+      <div class="col-xl-4 d-flex flex-column gap-3">
+        <!-- Sensores elegidos y selecciones guardadas -->
+        <section class="card" aria-labelledby="chosen-title">
+          <div class="card-header d-flex align-items-center gap-2">
+            <h2 class="h6 mb-0 me-auto" id="chosen-title">Sensores elegidos
+              <span class="badge text-bg-danger" id="chosen-count">0</span></h2>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="sensor-clear" disabled>Quitar todos</button>
+          </div>
+          <div class="card-body">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <label class="small text-body-secondary text-nowrap" for="selection-select">Selección</label>
+              <select class="form-select form-select-sm" id="selection-select"></select>
+              <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="selection-rename"
+                      title="Renombrar la selección" aria-label="Renombrar la selección">✎</button>
+              <button type="button" class="btn btn-sm btn-outline-danger d-none" id="selection-delete"
+                      title="Borrar la selección" aria-label="Borrar la selección">✕</button>
+            </div>
+            <div class="small mb-2" id="selection-state" aria-live="polite"></div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <button type="button" class="btn btn-sm btn-primary d-none" id="selection-save">Guardar cambios</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="selection-cancel">Cancelar</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="selection-save-as"
+                      title="Guarda los sensores marcados como una selección con nombre">Guardar como selección…</button>
+            </div>
+            <div class="d-flex flex-wrap gap-1" id="chosen-list" aria-label="Sensores elegidos"></div>
+            <p class="small text-body-secondary mb-0" id="chosen-empty">Marca sensores en la lista o en el mapa, o elige una selección guardada.</p>
+          </div>
+        </section>
+
+        <form class="card flex-grow-1" id="calc-form" novalidate aria-labelledby="calc-title">
           <div class="card-header"><h2 class="h6 mb-0" id="calc-title">Nuevo cálculo</h2></div>
           <div class="card-body">
-            <p class="small mb-3">Sensores elegidos: <strong id="calc-count">0</strong>
-              <span class="text-body-secondary" id="calc-sensors">— elígelos en la lista de disponibles o en el mapa.</span></p>
-
             <fieldset class="mb-3">
               <legend class="form-label fs-6">Niveles de vuelo (FL)</legend>
               <div class="row g-2">
@@ -131,20 +160,50 @@
             <button type="submit" class="btn btn-primary w-100" id="calc-submit" disabled>Calcular</button>
           </div>
         </form>
-      </section>
+      </div>
 
-      <!-- Trabajos -->
-      <section class="col-12" aria-labelledby="jobs-title">
-        <div class="card">
-          <div class="card-header d-flex align-items-center">
-            <h2 class="h6 mb-0 me-auto" id="jobs-title">Trabajos</h2>
-            <span class="small text-body-secondary" id="jobs-updated"></span>
-          </div>
-          <div class="list-group list-group-flush" id="jobs-list" aria-live="polite">
-            <div class="list-group-item text-body-secondary small">Cargando…</div>
-          </div>
         </div>
-      </section>
+      </div>
+
+      <div class="tab-pane fade" id="pane-selecciones" role="tabpanel" aria-labelledby="tab-selecciones" tabindex="0">
+        <section class="card" aria-labelledby="selections-title">
+          <div class="card-header d-flex align-items-center gap-2">
+            <h2 class="h6 mb-0 me-auto" id="selections-title">Selecciones guardadas</h2>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="selections-new"
+                    title="Crea una selección con los sensores marcados ahora">Nueva</button>
+          </div>
+          <div class="card-body small text-body-secondary pb-0">
+            Una selección guarda un grupo de sensores con un nombre y sirve en cualquier proyecto: cada proyecto usa los
+            que tiene. Para añadir o quitar sensores, úsala, marca o desmarca en la lista y pulsa «Guardar cambios».
+          </div>
+          <div class="list-group list-group-flush" id="selections-list" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <div class="tab-pane fade" id="pane-trabajos" role="tabpanel" aria-labelledby="tab-trabajos" tabindex="0">
+        <div class="row g-3">
+          <section class="col-xl-7" aria-labelledby="jobs-title">
+            <div class="card">
+              <div class="card-header d-flex align-items-center">
+                <h2 class="h6 mb-0 me-auto" id="jobs-title">Trabajos</h2>
+                <span class="small text-body-secondary" id="jobs-updated"></span>
+              </div>
+              <div class="list-group list-group-flush" id="jobs-list" aria-live="polite">
+                <div class="list-group-item text-body-secondary small">Cargando…</div>
+              </div>
+            </div>
+          </section>
+          <section class="col-xl-5" aria-labelledby="preview-title">
+            <div class="card sticky-xl-top">
+              <div class="card-header"><h2 class="h6 mb-0" id="preview-title">Vista previa</h2></div>
+              <div class="card-body">
+                <p class="small text-body-secondary" id="preview-hint">Pulsa «ver en el mapa» en un fichero KMZ de un trabajo terminado.</p>
+                <div id="preview-map" role="region" aria-label="Mapa de vista previa"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   </main>
 
