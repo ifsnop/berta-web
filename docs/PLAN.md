@@ -275,6 +275,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
     rename, delete, add and remove sensors, confirmed with "Guardar cambios" or undone with "Cancelar".
     `tests/test_selections.php`, and the selection checks in `tests/test_api.php`.
   - A v2 screening dropped on the sensor card is added to the project and ticked.
+- User manual in Spanish, `public/manual.html`, linked from the top bar (owner's request, 2026-12-18): projects, how
+  they affect the sensors, saved selections, calculations and jobs.
 
 ## Conventions
 

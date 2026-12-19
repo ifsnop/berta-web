@@ -259,6 +259,10 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    and sensors in progress, time left, and buttons to cancel, relaunch, download the ZIP and see the KMZ files, next
    to a preview map of its own ("ver en el mapa").
 
+The **user manual** (`public/manual.html`, linked from the top bar) is in Spanish, like the interface texts: it is
+for the users of the application, not for its developers. It names buttons and describes behaviour, so a change in
+the interface must be carried over to it.
+
 Libraries (copied into `public/vendor/`, with version and licence in `public/vendor/README.md`):
 
 | Library | For |
@@ -312,7 +316,7 @@ berta-web/
 ├── berta/                BERTA git submodule (composer install inside)
 ├── config.php            (config.example.php in git)
 ├── public/               ← DocumentRoot
-│   ├── index.html
+│   ├── index.html  manual.html (user manual, in Spanish)
 │   ├── css/  js/  vendor/  geo/basemap.geojson  favicon.svg
 │   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php  selections.php
 ├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual de usuario — BERTA</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/bootstrap-5.3.9/css/bootstrap.min.css">
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    html { scroll-padding-top: 1rem; }
+    main section { margin-bottom: 3rem; }
+    main h2 { font-size: 1.5rem; margin-bottom: 1rem; }
+    main h3 { font-size: 1.1rem; margin: 1.75rem 0 0.5rem; }
+    main p, main li { max-width: 46rem; }
+    main li { margin-bottom: 0.35rem; }
+    .manual-toc { top: 1rem; }
+    .manual-toc a { display: block; padding: 0.2rem 0; text-decoration: none; }
+    @media print { .manual-toc, .navbar { display: none; } }
+  </style>
+</head>
+<body>
+  <nav class="navbar bg-body-tertiary border-bottom mb-4">
+    <div class="container">
+      <span class="navbar-brand mb-0 h1">BERTA <small class="text-body-secondary fs-6">manual de usuario</small></span>
+      <a class="btn btn-sm btn-outline-primary" href="./">Abrir la aplicación</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="row g-5">
+      <aside class="col-lg-3">
+        <nav class="manual-toc sticky-lg-top small" aria-label="Contenido">
+          <a href="#inicio">Lo esencial</a>
+          <a href="#proyectos">Qué es un proyecto</a>
+          <a href="#efecto">Cómo afecta a los sensores</a>
+          <a href="#sensores">Buscar y marcar sensores</a>
+          <a href="#selecciones">Selecciones guardadas</a>
+          <a href="#calculo">Lanzar un cálculo</a>
+          <a href="#trabajos">Trabajos y resultados</a>
+          <a href="#dudas">Dudas frecuentes</a>
+        </nav>
+      </aside>
+
+      <main class="col-lg-9">
+        <section id="inicio">
+          <h1 class="h2 mb-3">Manual de usuario</h1>
+          <p>Esta aplicación calcula la cobertura de uno o varios radares a distintos niveles de vuelo y entrega el
+            resultado en ficheros KMZ, que se abren en Google Earth o en el mapa de la propia aplicación.</p>
+          <ol>
+            <li><strong>Elige un proyecto</strong> en la barra superior. Si solo quieres calcular con los datos
+              oficiales, deja «SASSC».</li>
+            <li><strong>Marca los sensores</strong> en la lista o en el mapa, o elige una selección guardada.</li>
+            <li><strong>Indica los niveles de vuelo</strong> y pulsa «Calcular».</li>
+            <li><strong>Descarga el resultado</strong> en la pestaña «Trabajos».</li>
+          </ol>
+          <div class="alert alert-warning">
+            <strong>Todo es compartido.</strong> No hay usuarios ni contraseñas: cualquiera que entre ve y puede cambiar
+            o borrar los proyectos, las selecciones y los trabajos de los demás. Pon nombres que se reconozcan y no
+            borres lo que no sea tuyo.
+          </div>
+        </section>
+
+        <section id="proyectos">
+          <h2>Qué es un proyecto</h2>
+          <p><strong>SASSC</strong> es el conjunto oficial de sensores. Es de solo lectura: desde esta aplicación nadie
+            puede cambiarlo.</p>
+          <p>Un <strong>proyecto</strong> es una copia de trabajo sobre SASSC. Empieza con los mismos sensores y guarda
+            solo lo que cambies en él: alcances distintos y radares nuevos. Sirve para responder a preguntas como «¿qué
+            cobertura habría si este radar llegase a 150 millas?» o «¿qué aporta un radar que todavía no existe?», sin
+            tocar los datos oficiales.</p>
+          <p>Cada proyecto es independiente: lo que cambies en uno no afecta a SASSC ni a los demás proyectos.</p>
+
+          <h3>Crear y gestionar proyectos</h3>
+          <p>Los botones están en la barra superior, junto al selector «Proyecto»:</p>
+          <ul>
+            <li><strong>Nuevo:</strong> crea un proyecto. El nombre lleva minúsculas, cifras, punto, guion y guion bajo,
+              sin espacios ni acentos; por ejemplo, <code>estudio-norte</code>.</li>
+            <li><strong>Renombrar:</strong> cambia el nombre y la descripción.</li>
+            <li><strong>Restablecer:</strong> borra todos los cambios del proyecto, que vuelve a tener exactamente los
+              sensores de SASSC.</li>
+            <li><strong>Borrar:</strong> elimina el proyecto con sus sensores propios.</li>
+          </ul>
+          <p>Ninguna de estas acciones afecta a los trabajos ya lanzados ni a sus resultados.</p>
+        </section>
+
+        <section id="efecto">
+          <h2>Cómo afecta un proyecto a los sensores</h2>
+          <p>En un proyecto ves los sensores de SASSC más los propios del proyecto. Si uno propio se llama igual que uno
+            de SASSC, se usa el del proyecto. La columna «Origen» indica de dónde sale cada sensor:</p>
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead><tr><th scope="col">Origen</th><th scope="col">Qué significa</th></tr></thead>
+              <tbody>
+                <tr><td><span class="badge text-bg-light border">SASSC</span></td>
+                  <td>El sensor oficial, sin cambios.</td></tr>
+                <tr><td><span class="badge text-bg-warning">modificado</span></td>
+                  <td>Un sensor de SASSC con el alcance cambiado en este proyecto.</td></tr>
+                <tr><td><span class="badge text-bg-info">subido</span></td>
+                  <td>Un sensor creado en este proyecto a partir de un fichero de screening.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Ejemplo</h3>
+          <p>En el proyecto <code>estudio-norte</code> se cambia el alcance de un radar y se sube otro nuevo (los nombres
+            y las cifras son inventados):</p>
+          <div class="table-responsive">
+            <table class="table align-middle">
+              <thead><tr><th scope="col">Sensor</th><th scope="col">En SASSC</th><th scope="col">En <code>estudio-norte</code></th>
+                <th scope="col">En los demás proyectos</th></tr></thead>
+              <tbody>
+                <tr><td>radar_a</td><td>120 NM</td><td><strong>150 NM</strong> <span class="badge text-bg-warning">modificado</span></td><td>120 NM</td></tr>
+                <tr><td>radar_b</td><td>200 NM</td><td>200 NM <span class="badge text-bg-light border">SASSC</span></td><td>200 NM</td></tr>
+                <tr><td>radar_nuevo</td><td>No existe</td><td>170 NM <span class="badge text-bg-info">subido</span></td><td>No existe</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Cambiar el alcance de un sensor</h3>
+          <ol>
+            <li>Elige un proyecto. En SASSC no se puede cambiar.</li>
+            <li>Haz <strong>doble clic</strong> en la columna «NM» del sensor.</li>
+            <li>Escribe el alcance en millas náuticas (500 como máximo) y pulsa Intro.</li>
+          </ol>
+          <p>Si era un sensor de SASSC, pasa a «modificado» y el alcance nuevo se ve en negrita. Al pasar el ratón por
+            encima aparece el alcance original. El screening (el perfil de obstáculos alrededor del radar) no cambia.</p>
+
+          <h3>Añadir un radar nuevo</h3>
+          <ol>
+            <li>Elige un proyecto.</li>
+            <li>Arrastra el fichero de screening a la lista de sensores, o pulsa «Subir screening». Tiene que ser un
+              screening <strong>versión 2</strong>.</li>
+            <li>El sensor aparece en la lista como «subido» y queda marcado para el cálculo.</li>
+          </ol>
+          <p>El nombre, la posición y el alcance salen del propio fichero. Ten en cuenta:</p>
+          <ul>
+            <li>Si el nombre coincide con un sensor de SASSC, en este proyecto se usa el tuyo en su lugar.</li>
+            <li>Si coincide con un sensor propio del proyecto, la aplicación pregunta antes de sustituirlo.</li>
+          </ul>
+
+          <h3>Deshacer cambios</h3>
+          <p>Los sensores «modificado» y «subido» tienen dos botones al final de su fila:</p>
+          <ul>
+            <li><strong>✎ Renombrar.</strong> Si el sensor sustituía a uno de SASSC, el original vuelve a aparecer.</li>
+            <li><strong>↺ Volver al de SASSC</strong>, si sustituye a uno oficial, o <strong>✕ Borrar</strong>, si solo
+              existe en el proyecto.</li>
+          </ul>
+          <p>Para deshacerlo todo de una vez, usa «Restablecer» en la barra superior.</p>
+
+          <h3>Si cambian los datos oficiales</h3>
+          <p>Cuando se actualiza SASSC, los proyectos ven los datos nuevos de los sensores que no han cambiado. Un sensor
+            «modificado» conserva la definición que tenía al cambiarlo; para recoger la nueva, pulsa ↺ y vuelve a poner
+            tu alcance.</p>
+        </section>
+
+        <section id="sensores">
+          <h2>Buscar y marcar sensores</h2>
+          <p>En la pestaña «Sensores y cálculo» están la lista, el mapa y, a la derecha, los «Sensores elegidos», que son
+            los que entran en el cálculo.</p>
+          <ul>
+            <li><strong>En la lista:</strong> marca la casilla o haz clic en la fila. La casilla de la cabecera marca
+              todos los sensores que se ven.</li>
+            <li><strong>En el mapa:</strong> haz clic en un punto y marca el sensor en el recuadro que se abre. Los
+              elegidos se ven en rojo, con un círculo que indica su alcance.</li>
+            <li><strong>Quitar uno:</strong> pulsa la × de su etiqueta en «Sensores elegidos», sin buscarlo en la lista:
+              <span class="sensor-chip">radar_a <span aria-hidden="true">×</span></span></li>
+            <li><strong>Quitar todos:</strong> usa el botón del mismo nombre.</li>
+          </ul>
+          <p>Para encontrar un sensor, escribe parte de su nombre o tipo en el filtro, o usa los botones de tipo
+            (primario, secundario, modo S) y uso (civil, militar, otros). Los de tipo y uso también se aplican al mapa y
+            no ocultan los sensores ya marcados.</p>
+          <p>Un sensor con «no» en la columna «Scr.» no tiene screening y no se puede marcar.</p>
+        </section>
+
+        <section id="selecciones">
+          <h2>Selecciones guardadas</h2>
+          <p>Una <strong>selección</strong> es un grupo de sensores con nombre, para no tener que marcarlos uno a uno cada
+            vez. Por ejemplo, «drna centro» puede reunir paracuellos1, paracuellos2, alcolea, barajas y madrid.</p>
+
+          <h3>Crear una selección</h3>
+          <ol>
+            <li>Marca los sensores que quieras.</li>
+            <li>Pulsa «Guardar como selección…» en el panel «Sensores elegidos».</li>
+            <li>Escribe el nombre. Aquí sí puede llevar espacios, mayúsculas y acentos.</li>
+          </ol>
+
+          <h3>Usar una selección</h3>
+          <p>Elígela en el desplegable «Selección», o pulsa «Usar» en la pestaña «Selecciones». Se marcan exactamente sus
+            sensores y se desmarcan los demás.</p>
+
+          <h3>Añadir o quitar sensores</h3>
+          <ol>
+            <li>Elige la selección.</li>
+            <li>Marca o desmarca sensores. El panel avisa de que hay «Cambios sin guardar» y dice cuáles has añadido y
+              quitado.</li>
+            <li>Pulsa <strong>«Guardar cambios»</strong> para conservarlos o <strong>«Cancelar»</strong> para volver a la
+              selección como estaba guardada.</li>
+          </ol>
+          <p>Puedes calcular sin guardar: el cálculo usa siempre los sensores marcados en ese momento.</p>
+
+          <h3>Renombrar o borrar</h3>
+          <p>Usa los botones ✎ y ✕ junto al desplegable, o los de la pestaña «Selecciones». Borrar una selección no borra
+            sus sensores ni los trabajos hechos con ella.</p>
+
+          <h3>Selecciones y proyectos</h3>
+          <p>Las selecciones son comunes a todos los proyectos, porque solo guardan <strong>qué</strong> sensores la
+            forman. El proyecto decide <strong>cómo</strong> es cada uno. Si usas «drna centro» en un proyecto donde has
+            cambiado el alcance de barajas, se calcula con ese alcance; en SASSC, con el oficial. Así puedes comparar el
+            mismo grupo de radares en dos situaciones.</p>
+          <p>Si al proyecto le falta algún sensor de la selección, por ejemplo uno subido en otro proyecto, el panel lo
+            indica y marca los demás. Ese sensor sigue en la selección aunque guardes cambios.</p>
+          <p>Las selecciones recuerdan los sensores por su nombre. Si renombras un sensor de un proyecto, actualiza las
+            selecciones que lo incluyan.</p>
+        </section>
+
+        <section id="calculo">
+          <h2>Lanzar un cálculo</h2>
+          <p>En «Nuevo cálculo», debajo de los sensores elegidos:</p>
+          <ul>
+            <li><strong>Niveles de vuelo:</strong> mínimo, máximo (hasta 600) y paso. De 0 a 400 con paso 10 son 41
+              niveles. Cuantos más niveles y sensores, más tarda.</li>
+            <li><strong>Multirradar:</strong> la cobertura conjunta, que indica cuántos radares cubren cada zona. Necesita
+              al menos dos sensores.</li>
+            <li><strong>Monorradar:</strong> la cobertura de cada sensor por separado. Puedes agrupar sus ficheros por
+              nivel o por sensor.</li>
+            <li><strong>Restar el cono de silencio:</strong> descuenta la zona sin cobertura que hay encima de cada
+              radar.</li>
+          </ul>
+          <p>Al pulsar «Calcular», el trabajo entra en la cola con los sensores tal como están en ese momento. Si después
+            cambias un alcance o borras el proyecto, el trabajo no cambia.</p>
+        </section>
+
+        <section id="trabajos">
+          <h2>Trabajos y resultados</h2>
+          <p>La pestaña «Trabajos» muestra los cálculos de todos los usuarios. Se hacen por orden de llegada. Puedes
+            cerrar el navegador: el cálculo sigue.</p>
+          <ul>
+            <li><strong>Mientras calcula:</strong> ves el progreso y el tiempo que queda, y puedes cancelarlo.</li>
+            <li><strong>Terminado:</strong> «Descargar ZIP» baja todos los ficheros. «Ver KMZ» muestra la lista, con «ver
+              en el mapa» para cada uno.</li>
+            <li><strong>Fallido o cancelado:</strong> «Relanzar» crea otro trabajo igual, con los
+              sensores como estén ahora en el proyecto. Si el proyecto ya no existe, no se puede relanzar.</li>
+            <li><strong>Borrar:</strong> elimina el trabajo y sus resultados.</li>
+          </ul>
+          <p>Los trabajos no se borran solos. Cuando hay trabajos antiguos, un aviso permite revisarlos y borrarlos con
+            «Revisar y borrar…».</p>
+        </section>
+
+        <section id="dudas">
+          <h2>Dudas frecuentes</h2>
+          <h3>No puedo cambiar el alcance ni subir un screening</h3>
+          <p>Estás en SASSC, que es de solo lectura. Crea un proyecto o elige uno.</p>
+          <h3>He cambiado un alcance y en otro proyecto no aparece</h3>
+          <p>Es lo normal: cada cambio pertenece al proyecto donde se hizo.</p>
+          <h3>La aplicación rechaza mi screening</h3>
+          <p>Tiene que ser versión 2. El mensaje explica el motivo y, si hay un error en el fichero, en qué registro
+            está.</p>
+          <h3>Un sensor de mi selección no se marca</h3>
+          <p>No existe en el proyecto actual o no tiene screening. El panel «Sensores elegidos» dice cuál es.</p>
+          <h3>En Google Earth no se ve nada al abrir un KMZ</h3>
+          <p>Sus capas se abren desactivadas: márcalas en el panel «Lugares».</p>
+          <h3>Chrome dice «Se ha bloqueado una descarga no segura»</h3>
+          <p>Pulsa «Conservar» en el aviso de la descarga. Para que no vuelva a salir, el administrador tiene que servir
+            la aplicación por HTTPS.</p>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
