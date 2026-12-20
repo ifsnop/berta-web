@@ -2,7 +2,7 @@
 
 berta-web does not import BERTA's code: it runs it as a program (`php berta/main.php …`) with `proc_open` and an
 **array** of arguments (never a string for the shell). This document is the contract between the two. Everything in
-it exists in BERTA since commit `21e6292` (PR #4, see §7).
+it exists in BERTA since commit `c1bb1e2` (PR #7, see §7).
 
 ## 1. BERTA inside the project
 
@@ -139,21 +139,24 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 | `BERTA-NIVELES <levels> <processes>` | The first one, when the calculation starts. |
 | `BERTA-TRABAJANDO <fl>` | A level starts. |
 | `BERTA-TRABAJANDO <fl> <sensor>` | A sensor of that level starts. |
+| `BERTA-MULTI <fl> <step> <steps>` | The multi-radar part of a level advances. It comes after the level's last sensor and only with multi-radar. |
 | `BERTA-NIVEL-TERMINADO <fl>` | A level ends. |
 
 - With `-j N`, levels are spread over N processes and their markers interleave: several levels can be "in
   progress" at once. Progress is `finished / levels`. The levels in progress are those started and not finished.
 - After the last `BERTA-NIVEL-TERMINADO` there may be work without markers: `--min-altitude` (berta-web does not
   use it) and the final summary. The job has finished when the process exits.
-- The multi-radar part of a level comes after its last sensor marker and has no markers of its own, though it is the
-  longest part (minutes at FL000). *Pending* in BERTA: markers for it, and levels handed out as processes become free
-  (changes K and L, ARCHITECTURE §8.3). Today the levels are fixed: process k of N gets every N-th level.
+- `BERTA-MULTI` goes from step 0 to `steps` (twice the radars with coverage at that level) and never goes back or
+  repeats a step, but it can skip some (straight to half when the result is cached). A level that fewer than two
+  radars reach has none. The multi-radar part is the longest of a level.
+- With `-j`, a process gets its next level when it finishes one, so a slow level holds back only itself. Levels do
+  not finish in order.
 - If the stdout reader goes away, BERTA ends at the next marker (it leaves no orphan processes computing).
 - **stderr** is the log, one line per message: `YYYY-MM-DD HH:MM:SS.mmm X> text` (with `-j`, also `[k/n]`) with X =
   `E` (error), `N` (warning), `I` (information), `V` (detail, only with `-v`) or `D` (debug, `-vv`). Every line has
   the date and the letter. It is saved as is in `log.txt`. **It is not parsed** to
-  decide anything (the text can change). It is only shown: for example, the `E>` lines if the job fails: with `-j`, the last one
-  of the processes (`[k/n]`) and the coordinator's first one, because its last one only lists the unfinished levels.
+  decide anything (the text can change). It is only shown: for example, the `E>` lines if the job fails. With `-j`, the last
+  one of the processes (`[k/n]`) and the coordinator's first one, because its last one only lists the unfinished levels.
 - **Exit code**: 0 if all goes well; ≠ 0 if it fails (with `-j`, BERTA stops the other processes and says which
   levels are missing). An input directory with no `.rdb` fails too (exit 255, `E>`, empty stdout).
 - **Cancel**: SIGTERM to BERTA's process group. With `-j`, BERTA stops its processes, writes
@@ -212,14 +215,16 @@ Consequences for berta-web:
 ## 6. Cache
 
 - The single-radar cache of each sensor and level carries the fingerprint of its data in its name
-  (`<cache>/<sensor>/<sensor>-FL100-1a2b3c4d.json`). The fingerprint is the sha1 of the **content** of the `.rdb`
+  (`<cache>/<sensor>/<sensor>-FL100-1a2b3c4d.json.gz`). The fingerprint is the sha1 of the **content** of the `.rdb`
   and the `.scr` (plus cone and version), not of their path. Therefore:
   - an unmodified SASSC sensor reuses the same cache in every project and job;
   - a project sensor with the same name as a SASSC one (another range or another screening) has its own cache, and
     they do not overwrite each other;
   - **a copied `.rdb` must keep its content byte for byte** to reuse the cache. The `.rdb` is not rewritten when
     making the snapshot.
-- The multi-radar cache is kept in `<cache>/multi/` with a key of its inputs.
+- The multi-radar cache is kept in `<cache>/multi/` with a key of its inputs (`<xx>/<sha1>.ser.gz`).
+- Both are gzip-compressed since `64f5e9c`. The `.json` and `.ser` files of earlier versions are no longer read; the
+  cleanup removes them with the oldest files, or they can be deleted by hand.
 - The cache grows without limit: berta-web's cleanup must watch its size (deleting the oldest files by access or
   modification time is safe: it only costs recomputing).
 
@@ -229,9 +234,10 @@ Consequences for berta-web:
 single-radar output are in BERTA since commit `ef2694a` (PR #3; checks W1–W6 of `tests/verify_fixes.php`). The empty
 listing, the failing calculation with no `.rdb`, `--mono-layout` and the `x-psr` rule are in BERTA since `21e6292`
 (PR #4; checks W7–W10). That is the minimum version; the submodule always follows the latest of `master` (§1).
-Last review of the contract: `c6ea870` (2026-12-20), checked by running BERTA. New since `21e6292` (PR #5): running out
-of memory gives an `E>` line with the cause, PHP errors go to stderr instead of stdout, and `BERTA_MEMORY_LIMIT`
-overrides the 5 GB limit per process. Quick check:
+Since `c6ea870` (PR #5), running out of memory gives an `E>` line with the cause, PHP errors go to stderr instead of
+stdout, and `BERTA_MEMORY_LIMIT` overrides the 5 GB limit per process. Since `c1bb1e2` (PR #6 and #7): compressed
+caches, `BERTA-MULTI`, levels handed out on demand, and gaps of under 1 m closed (checks O14, W11–W13).
+Last review of the contract: `c1bb1e2` (2026-12-20), checked by running BERTA. Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout

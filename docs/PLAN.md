@@ -13,7 +13,7 @@ contract to whatever changed. If berta-web needs something new from BERTA, add i
 **Done.** BERTA `ef2694a` (PR #3): `--progress`, `-l --json`, `--cache-dir`, `-k … --rdb-dir … --json`, screening
 resolution next to the `.rdb`, and `-2` without `-1` writes no single-radar output (checks W1–W6). BERTA `21e6292`
 (PR #4): `-l` on an empty directory gives `[]`, a calculation with no `.rdb` fails, `--mono-layout`, and a
-sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The submodule points to `c6ea870`.
+sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The submodule points to `c1bb1e2`.
 (`php berta/main.php -h | grep -- --mono-layout` prints one line.)
 
 ## Phase 1 — Queue and worker (no interface) — done
@@ -73,7 +73,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
      the `proc_open` array: then the PID from `proc_get_status()` is also the group's), current directory = job
      directory, stdout → markers, stderr → `log.txt`.
    - State (at most one write per second): `levels`, `processes`, `done`, `running` (per level: current
-     `sensor`, number of `sensors` started, `since`), `started`, `last_done` (when the last level finished), `eta_s`
+     `sensor`, number of `sensors` started, `multi` step, `since`), `started`, `last_done` (when the last level finished), `eta_s`
      (linear on the finished levels), `pid` (BERTA's, also its group), `worker_pid`.
    - `cancel` present → SIGTERM to the group and, if still alive after 10 s, SIGKILL.
    - When BERTA exits: code 0 → `finished` with the list of KMZ (paths relative to `output/`, with their size);
@@ -100,7 +100,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 
 ```json
 {"state": "running", "levels": 41, "processes": 4, "done": [0, 10, 20],
- "running": {"30": {"sensor": "paracuellos1", "sensors": 2, "since": 1797286560}}, "started": "2026-12-15T22:15:03Z",
+ "running": {"30": {"sensor": "paracuellos1", "sensors": 2, "multi": null, "since": 1797286560}}, "started": "2026-12-15T22:15:03Z",
  "last_done": 1797286571, "eta_s": 312,
  "finished": null, "pid": 12345, "worker_pid": 12340, "error": null, "kmz": []}
 ```
@@ -282,7 +282,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - Progress detail (owner's question, 2026-12-20): each level in progress shows its sensor, how many have started and
   its time; a level far slower than the finished ones is flagged and the time left is not given (`Queue::withTimes()`,
   `tests/test_progress.php`). Found with 11 radars: FL000 took over 5 min and ended out of memory, the other 40 levels
-  78 s. A failed job shows the cause (out of memory), not BERTA's last line (the unfinished levels). What needs BERTA is in its `BERTA-WEB-PLAN.md` (*pending*, ARCHITECTURE §8.3).
+  78 s. A failed job shows the cause (out of memory), not BERTA's last line (the unfinished levels).
+  What needed BERTA is done (`c1bb1e2`, ARCHITECTURE §8.3): the same job now takes 56 s, and `BERTA-MULTI` gives the
+  progress of combining the radars.
 - User manual in Spanish, `public/manual.html`, linked from the top bar (owner's request, 2026-12-18): projects, how
   they affect the sensors, saved selections, calculations and jobs.
 

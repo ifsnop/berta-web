@@ -234,16 +234,12 @@ function runningLevels(job, status) {
   return lines;
 }
 
-/**
- * What a level is doing. BERTA has no marker for combining the radars, the longest part of a multi-radar level: it is
- * what comes after the last sensor, so that sensor's own calculation (a second or two) is counted in it.
- */
+/** What a level is doing: the sensor it is computing or, after the last one, how far it is in combining the radars. */
 function levelStage(job, level) {
-  const total = job.sensors.length;
-  if (job.multi && level.sensors >= total) {
-    return `combinando los ${total} radares`;
+  if (level.multi) {
+    return `combinando los radares, ${Math.round((100 * level.multi.step) / level.multi.steps)} %`;
   }
-  return level.sensor ? `${level.sensor} (${level.sensors} de ${total})` : 'empezando';
+  return level.sensor ? `${level.sensor} (${level.sensors} de ${job.sensors.length})` : 'empezando';
 }
 
 function progress(status) {

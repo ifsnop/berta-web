@@ -18,6 +18,9 @@ foreach (['BERTA-NIVELES 41 4', 'BERTA-TRABAJANDO 0', 'BERTA-TRABAJANDO 0 alican
 eq([4, 'sierraespuna', 2], [$status['processes'], $status['running'][0]['sensor'], $status['running'][0]['sensors']],
     'current sensor and how many have started');
 eq([null, 0], [$status['running'][10]['sensor'], $status['running'][10]['sensors']], 'a level with no sensor yet');
+check(Worker::applyMarker('BERTA-MULTI 0 3 4', $status), 'marker read: BERTA-MULTI');
+eq(['step' => 3, 'steps' => 4], $status['running'][0]['multi'], 'how far the level is in combining the radars');
+check(!Worker::applyMarker('BERTA-MULTI 20 3 4', $status) && !isset($status['running'][20]), 'ignored for a level not in progress');
 Worker::applyMarker('BERTA-NIVEL-TERMINADO 10', $status);
 eq([[10], [0]], [$status['done'], array_keys($status['running'])], 'a finished level is no longer in progress');
 check(isset($status['last_done']), 'time of the last finished level');

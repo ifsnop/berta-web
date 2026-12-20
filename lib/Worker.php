@@ -186,11 +186,19 @@ final class Worker
                     return false;
                 }
                 $level = (int) $parts[1];
-                $status['running'][$level] ??= ['sensor' => null, 'sensors' => 0, 'since' => time()];
+                $status['running'][$level] ??= ['sensor' => null, 'sensors' => 0, 'multi' => null, 'since' => time()];
                 if (isset($parts[2])) {
                     $status['running'][$level]['sensor'] = $parts[2];
                     $status['running'][$level]['sensors']++;
                 }
+                return true;
+            case 'BERTA-MULTI':
+                // Progress of combining the radars, after the level's last sensor.
+                $level = (int) ($parts[1] ?? -1);
+                if (!isset($parts[3], $status['running'][$level]) || (int) $parts[3] < 1) {
+                    return false;
+                }
+                $status['running'][$level]['multi'] = ['step' => (int) $parts[2], 'steps' => (int) $parts[3]];
                 return true;
             case 'BERTA-NIVEL-TERMINADO':
                 if (!isset($parts[1])) {

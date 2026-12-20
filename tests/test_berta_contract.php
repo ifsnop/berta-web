@@ -69,13 +69,17 @@ $calc = function (array $job, string $dir) use ($berta, $app, $rbk): array {
 eq(0, $code, 'calculation exit 0');
 $lines = array_values(array_filter(explode("\n", $out)));
 eq('BERTA-NIVELES 2', implode(' ', array_slice(explode(' ', $lines[0] ?? ''), 0, 2)), 'first marker: BERTA-NIVELES <levels>');
-check([] === array_filter($lines, fn ($l) => 1 !== preg_match('/^BERTA-(NIVELES \d+ \d+|TRABAJANDO \d+( \S+)?|NIVEL-TERMINADO \d+)$/', $l)),
+check([] === array_filter($lines, fn ($l) => 1 !== preg_match('/^BERTA-(NIVELES \d+ \d+|TRABAJANDO \d+( \S+)?|MULTI \d+ \d+ \d+|NIVEL-TERMINADO \d+)$/', $l)),
     'stdout holds only markers');
 eq(2, count(array_filter($lines, fn ($l) => str_starts_with($l, 'BERTA-NIVEL-TERMINADO'))), 'one NIVEL-TERMINADO per level');
+foreach (['100', '120'] as $fl) {
+    $steps = array_values(array_filter($lines, fn ($l) => str_starts_with($l, "BERTA-MULTI $fl ")));
+    eq(["BERTA-MULTI $fl 0 4", "BERTA-MULTI $fl 4 4"], [$steps[0] ?? null, end($steps)], "FL$fl: BERTA-MULTI from 0 to twice the radars");
+}
 check(!is_dir("$work/c1/output/MONO"), '-2 without -1: no MONO/');
 eq(['MULTI/baras_para1/100.kmz', 'MULTI/baras_para1/120.kmz'], array_column(Files::listFiles("$work/c1/output", 'kmz'), 'path'),
     'multi-radar KMZ per level');
-check([] !== glob($app->paths->cache() . '/barajas/barajas-FL100-????????.json'), 'cache name carries the fingerprint');
+check([] !== glob($app->paths->cache() . '/barajas/barajas-FL100-????????.json.gz'), 'cache name carries the fingerprint');
 
 foreach (['level' => ['100', '120'], 'sensor' => ['barajas', 'paracuellos1']] as $grouping => $dirs) {
     [$code] = $calc(array_merge($job, ['mono' => true, 'grouping' => $grouping]), "$work/c-$grouping");

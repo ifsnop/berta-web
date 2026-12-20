@@ -143,7 +143,8 @@ reused.
 2. The worker takes the oldest marker, moves it to `running/` and starts BERTA with `proc_open` and an **array** of
    arguments (no shell), in its own process group, with the job directory as the current directory and the
    default `BERTA_JIT`.
-3. It reads the `BERTA-TRABAJANDO <fl> [<sensor>]` and `BERTA-NIVEL-TERMINADO <fl>` markers from stdout and rewrites
+3. It reads the `BERTA-TRABAJANDO <fl> [<sensor>]`, `BERTA-MULTI <fl> <step> <steps>` and
+   `BERTA-NIVEL-TERMINADO <fl>` markers from stdout and rewrites
    `status.json` at most once per second. **The log text is not parsed**: it can change.
 4. When BERTA exits, it saves the final state and the list of KMZ produced, and deletes `running/<id>`.
 5. **Cancel**: the API creates `cancel` (or deletes the job if it was still queued). The worker checks it every
@@ -166,7 +167,8 @@ while there are queued or running jobs, and every 30 s otherwise. Polling is use
 because it does not hold a PHP process per open browser, works behind any proxy, and 2 s is enough for
 calculations that take minutes.
 
-For each level in progress it shows the sensor, how many have started and the time it has taken. `Queue::withTimes()`
+For each level in progress it shows the sensor, how many have started or how far it is in combining the radars, and
+the time it has taken. `Queue::withTimes()`
 adds the times when the list is read, so they advance even while BERTA writes no markers. If a level takes over 30 s
 and 3 times the mean of the finished ones, it is flagged and no time left is given: it would be wrong.
 
@@ -314,15 +316,17 @@ checks W7–W10.
 
 Since the same release, every log line carries a date and a level letter (`V>` is detail, shown with `-v`).
 
-### 8.3 Pending, third round
+### 8.3 Done for berta-web, third round
 
-Planned in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20). **Pending**: berta-web does not depend on them.
+Planned in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20) and done from the BERTA side (PR #7, commit `c1bb1e2`), with
+checks W11–W13. Nothing is pending. The 11-radar job that led to it (FL000–FL400, 4 processes) ran out of memory
+after 6 minutes; now it takes 56 s.
 
 | # | Change | Reason |
 |---|---|---|
-| K | `--progress` markers inside the multi-radar part of a level. | It is the longest part and has no markers: minutes without news at FL000. |
-| L | `-j` hands out levels as processes become free, instead of fixing them at the start. | A slow level holds back the others of its process: 10 levels waiting behind FL000 while 3 processes were idle. |
-| M | Less time and memory for levels with very many rings (FL000, coastal radars). | `sierraespuna` has 266,649 rings at FL000: 5 GB were not enough. |
+| K | `BERTA-MULTI <fl> <step> <steps>` with `--progress`: progress inside the multi-radar part of a level. | It is the longest part and had no markers: minutes without news at FL000. |
+| L | `-j` hands out levels as processes become free, instead of fixing them at the start. | A slow level held back the others of its process: 10 levels waited behind FL000 while 3 processes were idle. |
+| M | Gaps of under 1 m inside an azimuth's coverage are closed (BERTA owner's decision). | Rounding at sea level gave `sierraespuna` 266,649 rings at FL000, and 5 GB were not enough. Now 134, with 0.0035 % more area. |
 
 ## 9. Repository layout
 
