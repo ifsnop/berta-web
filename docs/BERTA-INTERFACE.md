@@ -126,6 +126,7 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 | `-2` | Multi-radar: a KMZ per level in `output/MULTI/<set>/`. With a single sensor there is no multi-radar. **`-2` without `-1` writes nothing of the single-radar output** (its coverages are still computed, since they are the multi-radar's input). Without `-1` or `-2`, BERTA does single-radar. berta-web always passes the options explicitly. |
 | `-c` | Subtracts the cone of silence. |
 | `--mono-layout level\|sensor` | The job's grouping: single-radar files only in `MONO/<level>/` or only in `MONO/<sensor>/` (BERTA's default, `both`, writes both). Accepted without effect with `-2` alone. An unknown value fails with `E>`. berta-web always passes it. |
+| `--no-legend` | **Pending in BERTA** (ARCHITECTURE §8.4): not accepted yet, so berta-web does not pass it. KMZ files without the colour legend. |
 | `-j auto` | Always. BERTA decides how many processes from cores and memory. |
 | `-d` | The job's input snapshot (holds `radar_data.rbk/`). |
 | `-O` | The job's output. |

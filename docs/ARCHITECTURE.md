@@ -332,7 +332,7 @@ Since the same release, every log line carries a date and a level letter (`V>` i
 ### 8.3 Done for berta-web, third round
 
 Planned in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20) and done from the BERTA side (PR #7, commit `c1bb1e2`), with
-checks W11–W13. Nothing is pending. The 11-radar job that led to it (FL000–FL400, 4 processes) ran out of memory
+checks W11–W13. The 11-radar job that led to it (FL000–FL400, 4 processes) ran out of memory
 after 6 minutes; now it takes 56 s.
 
 | # | Change | Reason |
@@ -340,6 +340,19 @@ after 6 minutes; now it takes 56 s.
 | K | `BERTA-MULTI <fl> <step> <steps>` with `--progress`: progress inside the multi-radar part of a level. | It is the longest part and had no markers: minutes without news at FL000. |
 | L | `-j` hands out levels as processes become free, instead of fixing them at the start. | A slow level held back the others of its process: 10 levels waited behind FL000 while 3 processes were idle. |
 | M | Gaps of under 1 m inside an azimuth's coverage are closed (BERTA owner's decision). | Rounding at sea level gave `sierraespuna` 266,649 rings at FL000, and 5 GB were not enough. Now 134, with 0.0035 % more area. |
+
+### 8.4 Pending, fourth round
+
+Asked for in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20); not in BERTA yet (checked in `e79e09f`).
+
+| # | Change | Reason |
+|---|---|---|
+| N | `--no-legend`: KMZ files without the colour legend. Without the option, as now. | The owner wants no legend by default (2026-12-20). |
+
+When it lands, in berta-web: a check box "Omitir leyenda", **ticked by default**, next to multi-radar, single-radar and
+cone of silence; a field in the job's request (so it enters the fingerprint of §5.1; a request without it omits the
+legend); the option in `Berta::calculationArgs()` and `bin/enqueue.php`; and the manual. The KMZ preview takes the
+legend from the KMZ, so it will have none either.
 
 ## 9. Repository layout
 

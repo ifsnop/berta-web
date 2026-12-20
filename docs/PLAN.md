@@ -315,3 +315,5 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   the land's outline and the file's `bbox`, with nothing more to download.
 - A job's ZIP carries the name of the saved selection with its sensors (owner's request, 2026-12-20; ARCHITECTURE §5):
   `Selections::forSensors()`, `tests/test_selections.php`, `tests/test_api.php`.
+- **Pending in BERTA**: a check box "Omitir leyenda", ticked by default, for KMZ files without the colour legend
+  (owner's request, 2026-12-20). BERTA has no option for it; asked for in its `BERTA-WEB-PLAN.md` (ARCHITECTURE §8.4).
