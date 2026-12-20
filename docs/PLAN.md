@@ -292,6 +292,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   sensor is copied with all its filters first), `-F` with a copy of each filter in the job's snapshot and in its
   fingerprint, and saved selections that keep each sensor's filter. The sensor map draws the chosen filters' sectors. Tests: `tests/test_filters.php`, checks in
   `test_api` and `test_berta_contract`.
+- Name filter buttons with three states, off, only and hide ("Sin ADSB", "Sin PSR"), to hide the ADS-B sensors
+  (owner's request, 2026-12-20); a saved state from before (a list) reads as "only".
 
 ## Conventions
 

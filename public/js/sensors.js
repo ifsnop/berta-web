@@ -5,7 +5,8 @@
 // chosen with "Subir screening") is added to the project and ticked.
 //
 // The table and the map are two tabs of the sensor card ("Lista" and "Mapa"), under the same filters: kind (primary,
-// secondary, Mode S), usage (civil, military, other), name (contains "adsb", "psr"; off by default) and the search
+// secondary, Mode S), usage (civil, military, other), name ("adsb", "psr": each button goes from off to "only those
+// whose name contains it" to "hide those whose name contains it", and back; off by default) and the search
 // text. They never apply to a selected sensor: it stays visible whatever they say, and hides when deselected.
 //
 // Each sensor may be calculated with one of its coverage filters, chosen in the "Filtro" column (filters.js manages
@@ -536,14 +537,29 @@ export class SensorPicker {
     })();
     this.kinds = new Set(saved.kinds || ['primary', 'secondary', 'modes']);
     this.usages = new Set(saved.usages || ['civil', 'military', 'other']);
-    this.nameParts = new Set(saved.names || []); // none: names are not filtered
+    // part of the name → 'only' or 'hide'; absent: not filtered. Saved before 'hide' existed as a list of 'only' parts.
+    this.nameParts = new Map(Array.isArray(saved.names) ? saved.names.map((n) => [n, 'only'])
+      : Object.entries(saved.names || {}).filter(([, mode]) => NAME_MODES.includes(mode)));
+    const save = () => localStorage.setItem(FILTER_KEY, JSON.stringify({ kinds: [...this.kinds], usages: [...this.usages],
+      names: Object.fromEntries(this.nameParts) }));
     for (const box of document.querySelectorAll('#sensor-filters input[type="checkbox"]')) {
-      const { kind, usage, name } = box.dataset;
-      const [set, value] = kind ? [this.kinds, kind] : usage ? [this.usages, usage] : [this.nameParts, name];
+      const { kind, usage } = box.dataset;
+      const [set, value] = kind ? [this.kinds, kind] : [this.usages, usage];
       box.checked = set.has(value);
       box.addEventListener('change', () => {
         box.checked ? set.add(value) : set.delete(value);
-        localStorage.setItem(FILTER_KEY, JSON.stringify({ kinds: [...this.kinds], usages: [...this.usages], names: [...this.nameParts] }));
+        save();
+        this.#applyFilters();
+      });
+    }
+    for (const button of document.querySelectorAll('#sensor-filters .name-filter')) {
+      const part = button.dataset.name;
+      showNameMode(button, this.nameParts.get(part));
+      button.addEventListener('click', () => {
+        const next = { undefined: 'only', only: 'hide', hide: undefined }[this.nameParts.get(part)];
+        next ? this.nameParts.set(part, next) : this.nameParts.delete(part);
+        showNameMode(button, next);
+        save();
         this.#applyFilters();
       });
     }
@@ -553,8 +569,15 @@ export class SensorPicker {
   #passes(s) {
     const name = s.name.toLowerCase();
     return this.kinds.has(s.kind) && this.usages.has(s.usage_group)
-      && (!this.nameParts.size || [...this.nameParts].some((part) => name.includes(part)))
+      && this.#passesName(name)
       && (!this.text || name.includes(this.text) || String(s.type).toLowerCase().includes(this.text));
+  }
+
+  /** Of the "only" parts, the name contains one (if there are any); of the "hide" parts, none. */
+  #passesName(name) {
+    const only = [...this.nameParts].filter(([, mode]) => mode === 'only');
+    return (!only.length || only.some(([part]) => name.includes(part)))
+      && ![...this.nameParts].some(([part, mode]) => mode === 'hide' && name.includes(part));
   }
 
   #shown(s) {
@@ -676,6 +699,19 @@ function destination(lat, lon, bearing, metres) {
   const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
   const l2 = lon * rad + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
   return [p2 / rad, l2 / rad];
+}
+
+const NAME_MODES = ['only', 'hide'];
+
+/** A name button as its state: off (outline), only (filled), hide ("Sin …", red). */
+function showNameMode(button, mode) {
+  const label = button.dataset.name.toUpperCase();
+  button.textContent = mode === 'hide' ? `Sin ${label}` : label;
+  button.className = `btn name-filter ${{ only: 'btn-secondary', hide: 'btn-outline-danger' }[mode] || 'btn-outline-secondary'}`;
+  button.setAttribute('aria-pressed', String(Boolean(mode)));
+  const what = `los sensores con «${button.dataset.name}» en el nombre`;
+  button.title = { only: `Solo ${what}. Pulsa para ocultarlos.`, hide: `Ocultos ${what}. Pulsa para no filtrar.` }[mode]
+    || `Sin filtrar. Pulsa para ver solo ${what}.`;
 }
 
 function originBadge(s) {

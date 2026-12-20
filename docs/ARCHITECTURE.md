@@ -273,9 +273,11 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    project's own sensors. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**
    (or chosen with "Subir screening") is added to the project and ticked; in SASSC a drop is refused with a message,
    since screenings go into a project.
-   Filters by kind (Primario, Secundario, Modo S), usage (Civil, Militar, Otros) and name (ADSB, PSR: the name
-   contains that text, in any case; both on, either of them; off by default) are kept in `localStorage`. They and the
-   search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
+   Filters by kind (Primario, Secundario, Modo S), usage (Civil, Militar, Otros) and name (ADSB, PSR; off by
+   default). Each name button cycles through three states (owner's request, 2026-12-20:
+   there was no way to hide the ADS-B sensors, which BERTA types as Mode S like 64 Mode S radars): off; "only" (the
+   name contains that text, in any case; with both, either of them); and "Sin ADSB"/"Sin PSR", which hides those whose
+   name contains it. These filters are kept in `localStorage`. They and the search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
    filters and the text (owner's decision, 2026-12-20), and hides when deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
    `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the

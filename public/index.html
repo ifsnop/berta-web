@@ -82,10 +82,8 @@
               </div>
               <span class="text-body-secondary ms-2">Nombre</span>
               <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por nombre">
-                <input type="checkbox" class="btn-check" id="name-adsb" data-name="adsb" autocomplete="off">
-                <label class="btn btn-outline-secondary" for="name-adsb" title="Solo los sensores con «adsb» en el nombre">ADSB</label>
-                <input type="checkbox" class="btn-check" id="name-psr" data-name="psr" autocomplete="off">
-                <label class="btn btn-outline-secondary" for="name-psr" title="Solo los sensores con «psr» en el nombre">PSR</label>
+                <button type="button" class="btn btn-outline-secondary name-filter" id="name-adsb" data-name="adsb">ADSB</button>
+                <button type="button" class="btn btn-outline-secondary name-filter" id="name-psr" data-name="psr">PSR</button>
               </div>
               <span class="text-body-secondary ms-auto" id="sensor-count" aria-live="polite"></span>
             </div>

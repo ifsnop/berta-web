@@ -173,8 +173,12 @@
           <ul>
             <li><strong>Tipo</strong> (primario, secundario, modo S) y <strong>Uso</strong> (civil, militar, otros):
               salen los que están activados.</li>
-            <li><strong>Nombre</strong> (ADSB, PSR): desactivados, no filtran. Con ADSB salen solo los sensores con «adsb»
-              en el nombre; con PSR, los que tienen «psr»; con los dos, los que tienen uno u otro.</li>
+            <li><strong>Nombre</strong> (ADSB, PSR): cada botón tiene tres estados y cambia con cada clic. Al principio no
+              filtra. Con un clic queda relleno y salen <strong>solo</strong> los sensores con ese texto en el nombre (con
+              los dos, los que tienen uno u otro). Con otro clic pasa a «Sin ADSB» o «Sin PSR», en rojo, y
+              <strong>oculta</strong> esos sensores. Un clic más lo deja como al principio. Para ver todo menos los ADS-B,
+              deja el botón en «Sin ADSB»: «Modo S» no sirve, porque los ADS-B son de ese tipo, igual que muchos
+              radares.</li>
           </ul>
           <p>Todos los filtros se suman y valen para la lista y el mapa. Los sensores ya marcados se ven siempre, aunque no
             los cumplan.</p>
