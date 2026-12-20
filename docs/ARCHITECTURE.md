@@ -286,7 +286,7 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 |---|---|
 | Bootstrap 5 | Layout, modals, alerts, progress bars. |
 | Tabulator | Sensor table with filter, sort and selection. |
-| Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles): Europe, North Africa and part of the Middle East. It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
+| Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles): Europe, North Africa and part of the Middle East. The coast is drawn as a line (owner's request, 2026-12-20), taken by `map.js` from the land's outline without the stretches cut by the box. It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
 | JSZip + @tmcw/togeojson | Preview of a job's KMZ on the preview map of the jobs tab ("ver en el mapa" in the KMZ list). JSZip is loaded only when a preview is opened. |
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),

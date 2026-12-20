@@ -217,7 +217,8 @@ $provinces = lines(array_filter($internal, fn (array $f): bool => 'Admin-1 bound
 
 $multiLine = fn (string $kind, array $lines): array => ['type' => 'Feature', 'properties' => ['kind' => $kind],
     'geometry' => ['type' => 'MultiLineString', 'coordinates' => $lines]];
-$out = ['type' => 'FeatureCollection', 'features' => [
+// The box goes in the file: map.js draws the coast from the land's outline, without the stretches cut by the box.
+$out = ['type' => 'FeatureCollection', 'bbox' => [BOX['west'], BOX['south'], BOX['east'], BOX['north']], 'features' => [
     ['type' => 'Feature', 'properties' => ['kind' => 'land'], 'geometry' => ['type' => 'MultiPolygon', 'coordinates' => $land]],
     $multiLine('province', $provinces),
     $multiLine('region', $regions),
