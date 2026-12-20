@@ -2,7 +2,7 @@
 
 berta-web does not import BERTA's code: it runs it as a program (`php berta/main.php …`) with `proc_open` and an
 **array** of arguments (never a string for the shell). This document is the contract between the two. Everything in
-it exists in BERTA since commit `a5c5cc7` (PR #8, see §7).
+it exists in BERTA since commit `a8d987e` (PR #9 and #10, see §7).
 
 ## 1. BERTA inside the project
 
@@ -65,7 +65,11 @@ stdout, sorted by name:
     "rdb": "/…/radar_data.rbk/paracuellos1.rdb",
     "screening": "/…/radar_data.rbk/paracuellos1_EGM96_k.scr",
     "screening_existe": true,
-    "screening_version": 2
+    "screening_version": 2,
+    "filtros": [
+      {"nombre": "paracuellos1-psr.filter", "error": null,
+       "sectores": [{"rho_ini_nm": 0, "rho_fin_nm": 300, "theta_ini": 100, "theta_fin": 140, "fl_ini": 0, "fl_fin": 400}]}
+    ]
   }
 ]
 ```
@@ -84,6 +88,15 @@ stdout, sorted by name:
   does not exist is an error (`E>`, exit ≠ 0, nothing on stdout). berta-web still treats any stdout that is not a
   JSON array as an error.
 - BERTA looks for the `.rdb` files with `find` without escaping the path: data paths **must not contain spaces**.
+- **`filtros`**, in every sensor (`[]` without filters): the coverage filters BERTA found **next to the `.rdb`** for
+  that sensor name, sorted by name. Each is `{nombre, error, sectores}`: `nombre` the file name, `error` null or the
+  reason it cannot be used (`línea N: …`, with `sectores: []`). A filter file is `<sensor>.filter` or
+  `<sensor>.filter-<label>`, label `[A-Za-z0-9_-]+`, one sector per line `rho_ini, rho_fin, theta_ini, theta_fin,
+  fl_ini, fl_fin` (slant NM; degrees from true north, clockwise, wrapping through north when `theta_ini > theta_fin`;
+  FL both included), `#` starting a comment (BERTA's `docs/filters.md`). The primary `x-psr` has its own filters
+  (`x-psr.filter…`), even though it comes from `x.rdb`.
+- **To check a filter before saving it**, berta-web lists a temporary directory holding a link to the `.rdb` and the
+  filter, and reads that filter's `error` (`Projects::checkFilter`).
 - Reading 150 real sensors takes 0.07 s: berta-web does not cache the list.
 - Exit code 0 on success; ≠ 0 with the error on stderr (`E>`).
 
@@ -114,7 +127,8 @@ php berta/main.php -k /tmp/upload.scr --rdb-dir data/projects/<p>/sensors/ --jso
 ## 4. Calculating: `--progress`
 
 ```
-setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [--no-legend] --mono-layout level -j auto \
+setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [--no-legend] [-F "barajas.filter-sur …"] \
+    --mono-layout level -j auto \
     -d <job>/input -O <job>/output --cache-dir data/cache --progress
 ```
 
@@ -127,6 +141,7 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [
 | `-c` | Subtracts the cone of silence. |
 | `--mono-layout level\|sensor` | The job's grouping: single-radar files only in `MONO/<level>/` or only in `MONO/<sensor>/` (BERTA's default, `both`, writes both). Accepted without effect with `-2` alone. An unknown value fails with `E>`. berta-web always passes it. |
 | `--no-legend` | Multi-radar KMZ files without the colour legend. berta-web passes it unless the job asks for the legend. Accepted without effect without `-2`. It does not change the cache. |
+| `-F "f1 f2 …"` | The job's filters, one per sensor at most, by file name, in **one** argument; left out when there are none (an empty `-F` is an error). Each must be a usable filter of a sensor in `-r` found next to its `.rdb`; an unknown, repeated, foreign or malformed one fails with `E>` (listing the filters there are) before anything is written. The filter name is written in the KML; the cache keeps unfiltered coverages, so a filter does not invalidate it. |
 | `-j auto` | Always. BERTA decides how many processes from cores and memory. |
 | `-d` | The job's input snapshot (holds `radar_data.rbk/`). |
 | `-O` | The job's output. |
@@ -212,6 +227,13 @@ Consequences for berta-web:
 - **SASSC sensor with its range changed in a project**: the project's `<name>.rdb` names the SASSC screening by its
   absolute path (the resolved `screening` of `-l --json`); the screening is not copied, neither into the project
   nor into the job's snapshot. BERTA reads it in place (an absolute path is used as it is).
+- **Filters are not resolved like a screening**: BERTA looks for them only in the directory of the `.rdb` it was
+  given, **not** next to the real file of a linked `.rdb`. So the job's snapshot holds a **copy** of each chosen
+  filter next to the `.rdb` (or its link) in `input/radar_data.rbk/`, which also keeps the job from changing if the
+  filter is edited while the job waits. A SASSC sensor that gets a filter in a project is copied into it (its `.rdb`
+  and every filter of that `.rdb`'s sensors, `x.filter*` and `x-psr.filter*`), as when its range changes.
+- **The job's fingerprint** (`Queue::fingerprint`) includes each chosen filter's name and content: the same request
+  with another filter, or the same filter edited, is calculated again.
 
 ## 6. Cache
 
@@ -238,8 +260,9 @@ listing, the failing calculation with no `.rdb`, `--mono-layout` and the `x-psr`
 Since `c6ea870` (PR #5), running out of memory gives an `E>` line with the cause, PHP errors go to stderr instead of
 stdout, and `BERTA_MEMORY_LIMIT` overrides the 5 GB limit per process. Since `c1bb1e2` (PR #6 and #7): compressed
 caches, `BERTA-MULTI`, levels handed out on demand, and gaps of under 1 m closed (checks O14, W11–W13).
-Since `a5c5cc7` (PR #8): `--no-legend` (check W14).
-Last review of the contract: `a5c5cc7` (2026-12-20), checked by running BERTA. Quick check:
+Since `a5c5cc7` (PR #8): `--no-legend` (check W14). Since `a8d987e` (PR #9 and #10): coverage filters, `filtros` in
+`-l --json` and `-F` (checks W15, W16).
+Last review of the contract: `a8d987e` (2026-12-20), checked by running BERTA. Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout

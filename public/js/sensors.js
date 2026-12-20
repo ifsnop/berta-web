@@ -7,10 +7,15 @@
 // The table and the map are two tabs of the sensor card ("Lista" and "Mapa"), under the same filters: kind (primary,
 // secondary, Mode S), usage (civil, military, other), name (contains "adsb", "psr"; off by default) and the search
 // text. They never apply to a selected sensor: it stays visible whatever they say, and hides when deselected.
+//
+// Each sensor may be calculated with one of its coverage filters, chosen in the "Filtro" column (filters.js manages
+// them in a project). A sensor and its filter are one choice: a ticked sensor whose filter is gone is unticked.
+// The map draws the sectors of the filter of each ticked sensor, over its range circle.
 
 import { api, notify, formatNumber } from './api.js';
 import { dialog, NAME_PATTERN, NAME_HELP } from './dialog.js';
 import { baseMap, fitWhenVisible } from './map.js';
+import { manageFilters, filterLabel, sectorText } from './filters.js';
 
 const NM = 1852; // metres
 const PENINSULA = [[35.9, -9.6], [43.9, 3.4]]; // what the map shows at first: south-west and north-east corners
@@ -19,13 +24,15 @@ const TAB_KEY = 'berta-web.sensor-tab';
 
 export class SensorPicker {
   /**
-   * @param {function(string[]): void} onChange called with the selected sensor names
+   * @param {function(string[], Object<string, string>): void} onChange called with the selected sensor names and the
+   *     filter chosen for those that have one
    */
   constructor(onChange) {
     this.onChange = onChange;
     this.project = 'SASSC';
     this.readonly = true;
     this.sensors = new Map();
+    this.filterOf = new Map(); // sensor → the filter chosen for it (file name)
     this.markers = new Map(); // position key → circle marker
     this.ready = this.#createTable();
     this.#createMap();
@@ -62,12 +69,85 @@ export class SensorPicker {
     }
   }
 
-  /** Ticks exactly these sensors (those of this project with a screening). */
-  setSelected(names) {
+  /** Ticks exactly these sensors (those of this project with a screening), each with its filter or none. */
+  setSelected(names, filters = {}) {
     const wanted = new Set(names.filter((n) => this.tickable().has(n)));
+    for (const name of wanted) {
+      this.#setFilter(name, filters[name] && this.usableFilters(name).has(filters[name]) ? filters[name] : null);
+    }
     const current = new Set(this.selected());
     this.table.deselectRow([...current].filter((n) => !wanted.has(n)));
     this.table.selectRow([...wanted].filter((n) => !current.has(n)));
+    this.#refresh(); // a filter may have changed without a change of ticks
+  }
+
+  /** The filters chosen for the ticked sensors that have one. @return {Object<string, string>} */
+  filters() {
+    return Object.fromEntries(this.selected().filter((n) => this.filterOf.has(n)).map((n) => [n, this.filterOf.get(n)]));
+  }
+
+  /** @return {Set<string>} the filters of a sensor of this project that can be used (BERTA finds no error in them) */
+  usableFilters(name) {
+    return new Set((this.sensors.get(name)?.filters || []).filter((f) => !f.error).map((f) => f.name));
+  }
+
+  #setFilter(name, filter) {
+    if ((this.filterOf.get(name) || null) === filter) {
+      return;
+    }
+    if (filter) {
+      this.filterOf.set(name, filter);
+    } else {
+      this.filterOf.delete(name);
+    }
+    this.table.getRow(name)?.reformat();
+  }
+
+  /**
+   * A filter chosen in the table. It does not tick the sensor: a cell of the table never changes the selection (as
+   * with the range). It is used when the sensor is ticked.
+   */
+  #chooseFilter(name, filter) {
+    this.#setFilter(name, filter || null);
+    this.#refresh();
+  }
+
+  #filterCell(s) {
+    const box = document.createElement('div');
+    box.className = 'd-flex gap-1 align-items-center';
+    if (s.filters.length) {
+      const select = document.createElement('select');
+      select.className = 'form-select form-select-sm';
+      select.setAttribute('aria-label', `Filtro de ${s.name}`);
+      select.append(new Option('Sin filtro', ''));
+      for (const f of s.filters) {
+        const option = new Option(f.error ? `${filterLabel(s.name, f.name)} (con errores)` : filterLabel(s.name, f.name), f.name);
+        option.disabled = Boolean(f.error);
+        option.title = f.error ? `No se puede usar: ${f.error}` : f.name;
+        select.append(option);
+      }
+      select.value = this.filterOf.get(s.name) || '';
+      select.disabled = !s.screening_ok;
+      for (const type of ['click', 'dblclick']) {
+        select.addEventListener(type, (e) => e.stopPropagation()); // not a row selection
+      }
+      select.addEventListener('change', () => this.#chooseFilter(s.name, select.value));
+      box.append(select);
+    }
+    if (!this.readonly && s.screening_ok) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn btn-sm btn-outline-secondary filter-manage';
+      edit.textContent = s.filters.length ? '✎' : '+';
+      edit.title = s.filters.length ? 'Añadir, cambiar o borrar filtros' : 'Añadir un filtro';
+      edit.setAttribute('aria-label', `Filtros de ${s.name}`);
+      edit.addEventListener('click', (e) => {
+        e.stopPropagation();
+        manageFilters({ project: this.project, sensor: s, onChanged: (list) => this.#reload(list) });
+      });
+      box.append(edit);
+    }
+    return box;
   }
 
   deselect(name) {
@@ -77,6 +157,16 @@ export class SensorPicker {
   /** @return {Set<string>} the sensors of this project that can be ticked (they have a screening) */
   tickable() {
     return new Set([...this.sensors.values()].filter((s) => s.screening_ok).map((s) => s.name));
+  }
+
+  /**
+   * The project's sensors after a change made here (a filter, a range, a rename, a deletion, an upload): as when the
+   * project is read again, so the selection in use is compared with what the project has now.
+   */
+  async #reload(sensors) {
+    this.onReload?.before();
+    await this.load(sensors);
+    this.onReload?.after();
   }
 
   /** Shows a project's sensors (from api/sensors.php). The selection keeps the names that still exist. */
@@ -92,6 +182,19 @@ export class SensorPicker {
     }
     const previous = new Set(this.selected());
     this.sensors = new Map(sensors.map((s) => [s.name, s]));
+    // A sensor and its filter are one choice: a ticked sensor whose filter is gone (or now has errors) is unticked.
+    const lost = [];
+    for (const [name, filter] of this.filterOf) {
+      if (!this.usableFilters(name).has(filter)) {
+        this.filterOf.delete(name);
+        if (previous.delete(name)) {
+          lost.push(`${name} (${filter})`);
+        }
+      }
+    }
+    if (lost.length) {
+      notify(`Desmarcados porque su filtro ya no existe o tiene errores: ${lost.join(', ')}.`, 'warning');
+    }
     await this.table.replaceData(sensors);
     this.table.selectRow(sensors.filter((s) => previous.has(s.name) && s.screening_ok).map((s) => s.name));
     this.#drawMarkers();
@@ -148,6 +251,9 @@ export class SensorPicker {
               const s = cell.getRow().getData();
               return s.screening_ok ? `v${Number(s.screening_version)}` : '<span class="badge text-bg-secondary" title="Sin screening: no se puede calcular">no</span>';
             } },
+          { title: 'Filtro', field: 'filters', minWidth: 130, headerSort: false, cssClass: 'filter-cell',
+            headerTooltip: 'Filtro de cobertura para el cálculo: quita sectores de la cobertura del sensor. Uno por sensor.',
+            formatter: (cell) => this.#filterCell(cell.getRow().getData()) },
           { title: 'Origen', field: 'origin', width: 116, headerTooltip: 'De dónde sale el sensor en este proyecto',
             formatter: (cell) => originBadge(cell.getRow().getData()) },
           { field: 'actions', title: '', width: 72, headerSort: false, cssClass: 'sensor-actions', visible: false,
@@ -173,6 +279,7 @@ export class SensorPicker {
     // user's, also when the project changes.
     fitWhenVisible(this.map, PENINSULA);
     this.ranges = L.layerGroup().addTo(this.map);
+    this.sectors = L.layerGroup().addTo(this.map); // the chosen filters of the ticked sensors
     this.markerLayer = L.layerGroup().addTo(this.map);
   }
 
@@ -206,7 +313,7 @@ export class SensorPicker {
     }
     try {
       const list = await api.setRange(this.project, s.name, value);
-      await this.load(list);
+      await this.#reload(list);
       notify(`Alcance de ${s.name}: ${formatNumber(value)} NM`, 'success');
     } catch (e) {
       notify(e.message);
@@ -255,7 +362,7 @@ export class SensorPicker {
         // The selection follows the rename: x → new, x-psr → new-psr, for the sensors of that .rdb.
         const moved = this.selected().filter((n) => this.sensors.get(n)?.base === s.base);
         const list = await api.renameSensor(this.project, s.name, answer.name);
-        await this.load(list);
+        await this.#reload(list);
         this.table.deselectRow(moved.filter((n) => this.sensors.get(n)?.origin === 'sassc'));
         this.table.selectRow(moved.map((n) => answer.name + n.slice(s.base.length)).filter((n) => this.sensors.has(n)));
       } catch (e) {
@@ -275,7 +382,7 @@ export class SensorPicker {
     });
     if (ok) {
       try {
-        await this.load(await api.deleteSensor(this.project, s.name));
+        await this.#reload(await api.deleteSensor(this.project, s.name));
       } catch (e) {
         notify(e.message);
       }
@@ -362,7 +469,7 @@ export class SensorPicker {
         answer = await api.uploadScreening(project, file, true);
       }
       if (project === this.project) {
-        await this.load(answer.sensors);
+        await this.#reload(answer.sensors);
         this.table.selectRow(answer.name);
         this.#filter('');
         document.getElementById('sensor-filter').value = answer.name;
@@ -411,7 +518,9 @@ export class SensorPicker {
       box2.checked = selected.has(s.name);
       box2.disabled = !s.screening_ok;
       box2.addEventListener('change', () => (box2.checked ? this.table.selectRow(s.name) : this.table.deselectRow(s.name)));
-      label.append(box2, `${s.name} (${formatNumber(s.range_nm)} NM)${s.screening_ok ? '' : ' — sin screening'}`);
+      const filter = this.filterOf.get(s.name);
+      label.append(box2, `${s.name} (${formatNumber(s.range_nm)} NM)${filter ? `, filtro ${filterLabel(s.name, filter)}` : ''}`
+        + `${s.screening_ok ? '' : ' — sin screening'}`);
       box.append(label);
     }
     return box;
@@ -512,8 +621,61 @@ export class SensorPicker {
           .addTo(this.ranges);
       }
     }
-    this.onChange([...selected].sort());
+    this.#drawSectors(selected);
+    this.onChange([...selected].sort(), this.filters());
   }
+
+  /**
+   * The sectors a ticked sensor's filter removes, as grey hatched shapes: from rho_ini to rho_fin (drawn as distance
+   * on the ground, though BERTA measures it slant: the shape is a guide, a little short of the real one up high) and
+   * from theta_ini clockwise to theta_fin. The flight levels are in the tooltip.
+   */
+  #drawSectors(selected) {
+    this.sectors.clearLayers();
+    for (const name of selected) {
+      const s = this.sensors.get(name);
+      const filter = s && s.filters.find((f) => f.name === this.filterOf.get(name));
+      for (const sector of filter?.sectors || []) {
+        const shape = sectorShape(s.lat, s.lon, sector);
+        if (shape) {
+          L.polygon(shape, { color: '#343a40', weight: 1, dashArray: '4 3', fillColor: '#495057', fillOpacity: 0.3 })
+            .bindTooltip(`${name}, filtro ${filterLabel(name, filter.name)}: se quita ${sectorText(sector)}`, { sticky: true })
+            .addTo(this.sectors);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * The outline of a filter sector around a sensor, as Leaflet polygon rings, or null if it is empty. A full turn with
+ * rho_ini > 0 is a ring with a hole.
+ */
+function sectorShape(lat, lon, { rho_ini_nm: from, rho_fin_nm: to, theta_ini: start, theta_fin: end }) {
+  let span = (end - start) % 360;
+  if (span <= 0) {
+    span += 360; // through the north, or 0 to 360: the whole turn
+  }
+  if (to <= from) {
+    return null;
+  }
+  const steps = Math.max(2, Math.ceil(span / 2));
+  const arc = (nm) => Array.from({ length: steps + 1 }, (_, i) => destination(lat, lon, start + (span * i) / steps, nm * NM));
+  if (span >= 360) {
+    return from > 0 ? [arc(to), arc(from).reverse()] : [arc(to)];
+  }
+  return [[...arc(to), ...(from > 0 ? arc(from).reverse() : [[lat, lon]])]];
+}
+
+/** The point at a distance (metres) and bearing (degrees from north, clockwise) from another, on a sphere. */
+function destination(lat, lon, bearing, metres) {
+  const rad = Math.PI / 180;
+  const d = metres / 6371008.8;
+  const b = bearing * rad;
+  const p1 = lat * rad;
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  const l2 = lon * rad + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return [p2 / rad, l2 / rad];
 }
 
 function originBadge(s) {

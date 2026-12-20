@@ -1,5 +1,6 @@
 <?php
-// GET    api/sensors.php?p=<project>            → the project's effective sensors
+// GET    api/sensors.php?p=<project>            → the project's effective sensors, each with its filters
+//                                                 [{name, label, error, sectors}]
 // PATCH  api/sensors.php?p=&s=<sensor>          → {range_nm} change the range (a SASSC sensor is copied into the
 //                                                 project first) or {name} rename a project sensor's .rdb
 // DELETE api/sensors.php?p=&s=<sensor>          → delete a project sensor (the SASSC one it hid shows again)
@@ -16,32 +17,9 @@ use BertaWeb\App;
 use BertaWeb\InvalidRequest;
 use BertaWeb\Sensors;
 
-/** @return list<array<string, mixed>> */
 function sensorList(App $app, string $project): array
 {
-    $sensors = [];
-    foreach ($app->sensors->forProject($project) as $s) {
-        $sensors[] = [
-            'name' => $s['nombre'],
-            'base' => $s['base'],
-            'identifier' => $s['identificador'],
-            'type' => $s['tipo'],
-            'kind' => Sensors::kind($s),
-            'usage' => $s['usage'],
-            'usage_group' => Sensors::usageGroup($s['usage']),
-            'psr' => (bool) $s['psr'],
-            'lat' => (float) $s['lat'],
-            'lon' => (float) $s['lon'],
-            'range_nm' => $s['alcance_nm'],
-            'original_range_nm' => $s['original_range_nm'] ?? null,
-            'cone_deg' => $s['cono_grados'],
-            'origin' => $s['origin'],
-            'hides' => $s['hides'],
-            'screening_ok' => (bool) $s['screening_existe'],
-            'screening_version' => $s['screening_version'],
-        ];
-    }
-    return $sensors;
+    return $app->sensors->forApi($project);
 }
 
 handle([

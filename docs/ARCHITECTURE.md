@@ -57,18 +57,19 @@ berta-web/
     │   ├── project.json        display name, description, dates, origin of each sensor
     │   └── sensors/
     │       ├── <sensor>.rdb    the project's sensor definition
-    │       └── <sensor>.scr    its screening, only for an uploaded sensor (SASSC screenings are never copied)
+    │       ├── <sensor>.scr    its screening, only for an uploaded sensor (SASSC screenings are never copied)
+    │       └── <sensor>.filter[-<label>]  its coverage filters (BERTA's docs/filters.md), next to its .rdb
     ├── jobs/
     │   ├── queue/<id>          empty marker; id = UTC date + random (order = FIFO)
     │   ├── running/<id>        marker of a job claimed by a worker
     │   └── <id>/
-    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, legend, grouping, date; fingerprint (§5.1)
+    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, legend, grouping, filters, date; fingerprint (§5.1)
     │       ├── status.json     state, current levels and sensors, done/total, ETA, error, PID
-    │       ├── input/radar_data.rbk/   snapshot of the sensors used (see §4.3)
+    │       ├── input/radar_data.rbk/   snapshot of the sensors and filters used (see §4.3)
     │       ├── log.txt         BERTA's stderr
     │       ├── cancel          if present, the worker stops the job
     │       └── output/{MONO,MULTI}/…kmz
-    ├── selections/<id>.json    a saved sensor selection: {id, name, sensors, created, updated}; global, not per project
+    ├── selections/<id>.json    a saved sensor selection: {id, name, sensors, filters, created, updated}; global
     ├── tmp/                    uploads being validated (same file system as projects/)
     └── cache/                  BERTA's cache, shared by all jobs
 ```
@@ -93,9 +94,17 @@ and hides the SASSC one. The `SASSC` pseudo-project (read-only) shows only the S
 | Rename a project sensor | Renames the `.rdb`; for an uploaded sensor, also its `.scr` and the `screening:` line (a SASSC screening stays where it is). If it was hiding a SASSC sensor, the original shows again. |
 | Delete / reset a project sensor | Deletes its files. If it was hiding a SASSC sensor, the original comes back. |
 | Reset the project | Deletes all of `sensors/`: the project is again the same as SASSC. |
+| Add, change or delete a filter of a SASSC sensor | Copies the sensor as for a range change, with **every filter of its `.rdb`'s sensors** (`x.filter*` and `x-psr.filter*`, malformed ones too), then makes the change in the copy (owner's decision, 2026-12-20). SASSC is never written. |
+| Add or change a filter of a project sensor | BERTA checks it first (§6): a malformed filter writes nothing (422 with BERTA's `línea N: …`). Written atomically; a rename unlinks the old name. |
+| Rename / delete a project sensor with filters | Its filters (`<base>.filter*` and `<base>-psr.filter*`) are renamed or deleted with its `.rdb`. A separate `x-psr.rdb`'s filters are its own. |
 
 The range is `secondaryMaximumRange` and, for radars with a primary, also `primaryMaximumRange` (in NM).
 `project.json` stores each sensor's origin (`sassc` with the original range, or `uploaded`) to show it in the table.
+
+**Filters.** A sensor may have coverage filters: files next to its `.rdb`, `<sensor>.filter` or
+`<sensor>.filter-<label>`, each a list of sectors (slant range, azimuth, flight levels) removed from its coverage.
+The secondary and the primary have separate filters (`x.filter…`, `x-psr.filter…`). A calculation uses at most one
+per sensor, chosen in the sensor table ("Sin filtro" by default).
 
 Sensors whose screening does not exist (`screening_existe: false`; the real data has three) are listed but cannot
 be selected for a calculation.
@@ -123,6 +132,9 @@ When queuing, the API creates `jobs/<id>/input/radar_data.rbk/` with only the ch
   (uploaded). A SASSC sensor whose range was changed names the SASSC screening by its absolute path, which BERTA
   reads in place, as for any SASSC sensor. Sensors are never modified in place (a new one is written and renamed
   over), so the copy keeps the content even if the project changes while the job waits or runs.
+- Each chosen filter: a **copy** next to its `.rdb` or link, also for a SASSC sensor. BERTA looks for filters only in
+  the directory of the `.rdb` it is given, not next to a link's real file; and a copy cannot change while the job
+  waits. `x` and `x-psr` share their `.rdb` entry but each copies its own filter.
 
 BERTA's single-radar cache fingerprint is the sha1 of the **content** of the `.rdb` and the `.scr`, not of their
 path: an unmodified sensor gives the same fingerprint in SASSC, in any project and in any job, and the cache is
@@ -142,7 +154,7 @@ reused.
    the snapshot, and finally the `queue/<id>` marker.
    **Nothing is calculated twice** (owner's request, 2026-12-20): `job.json` has a fingerprint of everything the
    result depends on: the request (project, sensors in any order, levels, options; the grouping only with `-1`, the legend only with `-2`), the
-   **content** of each `.rdb` and screening, and BERTA's code (its `.php` files and `composer.lock`). If a finished
+   **content** of each `.rdb`, screening and chosen filter (and the filter's name), and BERTA's code (its `.php` files and `composer.lock`). If a finished
    job has the same one, the API answers 200 with that job (`reused: true`) instead of 201 with a new one, and the
    interface shows it in the list; so it does with a job that is running or queued. Failed, cancelled and deleted
    jobs do not count, nor do jobs queued before there were fingerprints. `bin/enqueue.php` does the same. To
@@ -212,17 +224,21 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `PATCH api/projects.php?p=` | Rename / change the description. |
 | `DELETE api/projects.php?p=` | Delete. |
 | `POST api/projects.php?p=&action=reset` | Back to SASSC. |
-| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, `kind` (`primary`, `secondary`, `modes`), `usage` (the `.rdb`'s line) and `usage_group` (`civil`, `military`, `other`), range, origin, whether it hides a SASSC sensor, whether its screening exists. |
+| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, `kind` (`primary`, `secondary`, `modes`), `usage` (the `.rdb`'s line) and `usage_group` (`civil`, `military`, `other`), range, origin, whether it hides a SASSC sensor, whether its screening exists, and its `filters` `[{name, label, error, sectors}]`. |
+| `GET  api/filters.php?p=&s=&label=` | A filter's text `{name, text}`, comments included (`label` empty: the plain `<sensor>.filter`). |
+| `POST api/filters.php?p=&s=` | Add `{label, text \| sectors}`: 201 with the sensor list; 409 if it exists; 422 with BERTA's message if malformed. A SASSC sensor is copied into the project first. |
+| `PUT  api/filters.php?p=&s=` | Replace `{label, text \| sectors, old_label?}` (`old_label`: rename it). Answers with the sensor list. |
+| `DELETE api/filters.php?p=&s=&label=` | Delete. Answers with the sensor list. |
 | `PATCH api/sensors.php?p=&s=` | `{range_nm}` changes the range (a SASSC sensor is copied into the project first); `{name}` renames a project sensor's `.rdb`. Answers with the new sensor list. |
 | `DELETE api/sensors.php?p=&s=` | Delete a project sensor (a SASSC one it hid shows again). Answers with the new sensor list. |
 | `POST api/sensors.php?p=[&replace=1]` (multipart, field `screening`) | Upload a v2 screening: 201 `{name, hides, replaced, sensors}`; 409 `{error, name}` if the project has that sensor (repeat with `replace=1`); 422 with BERTA's message if it rejects the file; 413 if too large. |
 | `GET  api/jobs.php` | List and state of the jobs. |
-| `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, no_legend, grouping}`. |
+| `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, no_legend, grouping, filters?}`; `filters` maps a chosen sensor to one of its usable filters (`-F`). |
 | `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |
 | `GET  api/download.php?id=[&f=]` | ZIP of the job or a single KMZ. |
-| `GET  api/selections.php` | The saved sensor selections, by name: `[{id, name, sensors, created, updated}]`. |
-| `POST api/selections.php` | Create `{name, sensors}`: 201; 409 if the name is taken (ignoring case). |
-| `PATCH api/selections.php?id=` | Rename and/or replace the sensors `{name?, sensors?}`. |
+| `GET  api/selections.php` | The saved sensor selections, by name: `[{id, name, sensors, filters, created, updated}]` (`filters`: `{sensor: filter}`, always an object). |
+| `POST api/selections.php` | Create `{name, sensors, filters?}`: 201; 409 if the name is taken (ignoring case). |
+| `PATCH api/selections.php?id=` | Rename and/or replace the sensors and filters `{name?, sensors?, filters?}`. |
 | `DELETE api/selections.php?id=` | Delete. |
 
 Changes to `SASSC` (and the project name `sassc`, in any case) are rejected with 409; a name already taken, 409; an
@@ -235,6 +251,10 @@ list is read from disk on every request (150 real sensors take 0.07 s), so it al
 project with no sensors of its own lists as `[]` (change G). A project `.rdb` hides every SASSC sensor of the SASSC
 `.rdb` with the same file name and any SASSC sensor with the same name; between two project `.rdb`, `x-psr.rdb` wins
 over the primary of `x.rdb` (as in BERTA, change J).
+
+A filter is checked **before** it is written: the API lists a temporary directory under `data/tmp/` holding a link
+to the sensor's `.rdb` and the new filter, and refuses it with BERTA's `error` for it. The project's files are never
+left with a filter BERTA would reject because of an edit made here (one copied from SASSC may already be).
 
 ## 7. Interface
 
@@ -261,6 +281,16 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the
    `.rdb`'s `usage:` line: BERTA's JSON does not carry it, and the calculation does not use it, so the list and the
    calculation cannot disagree.
+   A **"Filtro" column** chooses each sensor's coverage filter for the calculation: "Sin filtro" first and by
+   default, malformed filters disabled with BERTA's error as their tooltip. Choosing one does not tick the sensor
+   (a cell never changes the selection, as with the range); it applies while the sensor is ticked. In a
+   project its ✎/+ button opens a dialog (`filters.js`) that lists, adds, edits and deletes the sensor's filters:
+   a table of sectors (rho, theta and FL, initial and final) or the file's text; a filter with comments opens as
+   text, and the table warns that saving from it loses them. On a SASSC sensor the dialog says the first change
+   copies it into the project. A sensor and its filter are one choice: a ticked sensor whose filter disappears or
+   turns malformed is unticked with a message. The map popup names the chosen filter, and the map draws the
+   sectors of each ticked sensor's filter (owner's request, 2026-12-20) as grey hatched shapes with their levels in a
+   tooltip; the range is drawn as distance on the ground, though BERTA's is slant, so the shape is a guide.
 3. **Chosen sensors and saved selections** ("Sensores y cálculo" tab, right): the ticked sensors as chips, each with
    an × that unticks it. They can be saved as a **named selection** ("drna centro" = paracuellos1, paracuellos2,
    alcolea, barajas, madrid). Selections are global, not per project: each project ticks the sensors of it that it
@@ -268,7 +298,12 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    selection in use, ticking or unticking shows "cambios sin guardar" with what was added and removed, and
    **Guardar cambios** writes them or **Cancelar** goes back to the last saved state. Sensors the project lacks are
    kept when saving. Switching to another selection with unsaved changes asks first; switching project keeps them.
-   The selection in use is kept in `localStorage`.
+   The selection in use is kept in `localStorage`. **A selection keeps each sensor's filter** (owner's decision,
+   2026-12-20): using it ticks every sensor with its filter, and a sensor whose filter this project lacks (or has
+   malformed) is not ticked, named in the panel ("falta el filtro …"): it is never calculated with no filter or
+   another one. Changing a ticked sensor's filter is an unsaved change ("Filtro cambiado"). Chips show the filter
+   (`alcolea · sur`). The ZIP is named after a selection only if the filters match too. Changes made in the sensor
+   table (filters, ranges, renames, deletions, uploads) are handled as a new read of the project.
 4. **New calculation** (same tab, under the chosen sensors): steps (min, max, step; default 0, 400, 10), multi-radar
    (`-2`), single-radar (`-1`), cone of silence (`-c`) and "Omitir leyenda" (`--no-legend`, ticked by default: owner's
    request, 2026-12-20; only enabled with `-2`, the only output with a legend) check boxes, and the grouping of the single-radar output
@@ -276,7 +311,7 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
 5. **Selections** ("Selecciones" tab): every saved selection with its sensors, and Nueva (with the sensors ticked
    now), Usar (ticks them and goes to the first tab), Renombrar and Borrar.
 6. **Jobs** ("Trabajos" tab; the tab shows how many are queued or running): list with state, progress bar, levels
-   and sensors in progress, time left, and buttons to cancel, relaunch, download the ZIP and see the KMZ files, next
+   and sensors in progress (each with its filter, "alcolea (filtro sur)"), time left, and buttons to cancel, relaunch, download the ZIP and see the KMZ files, next
    to a preview map of its own ("ver en el mapa"). "Quitar del mapa" takes the KMZ off that map; the file stays in
    the job.
 
@@ -295,7 +330,7 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),
 `projects.js`, `sensors.js`, `selections.js` (chosen sensors and saved selections), `calculation.js`, `jobs.js`,
-`dialog.js` (modals), `map.js` (a Leaflet map on the offline base map), `preview.js` (KMZ preview: the
+`dialog.js` (modals), `filters.js` (a sensor's filters dialog), `map.js` (a Leaflet map on the offline base map), `preview.js` (KMZ preview: the
 multi-radar result folder of a multi-radar KMZ, everything in a single-radar one; BERTA-INTERFACE §4). The chosen project is kept in
 `localStorage`; the project and sensor lists are read again when the page comes back into view. Bootstrap, Tabulator and Leaflet are loaded as classic
 scripts (globals).
@@ -350,6 +385,15 @@ W14. Nothing is pending.
 | # | Change | Reason |
 |---|---|---|
 | N | `--no-legend`: KMZ files without the colour legend. Without the option, as before. | The owner wants no legend by default (2026-12-20). |
+
+### 8.5 Done for berta-web, fifth round
+
+Done from the BERTA side (PR #9, commit `92fe9db`; plan for berta-web in BERTA's `docs/berta-web-filters-plan.md`,
+PR #10), with checks W15 and W16. Nothing is pending.
+
+| # | Change | Reason |
+|---|---|---|
+| O | Coverage filters: `<sensor>.filter[-<label>]` next to the `.rdb`, listed per sensor in `-l --json` (`filtros`, a malformed one with its error), and `-F` to calculate with them. | Removing sectors of a radar's coverage (slant range, azimuth, levels) the owner does not want counted. |
 
 ## 9. Repository layout
 

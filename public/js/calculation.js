@@ -28,8 +28,9 @@ export class CalculationForm {
     this.#update();
   }
 
-  setSensors(names) {
+  setSensors(names, filters = {}) {
     this.sensors = names; // shown in the "Sensores elegidos" panel (selections.js)
+    this.filters = filters; // sensor → filter file name, for those that have one
     this.#update();
   }
 
@@ -67,6 +68,7 @@ export class CalculationForm {
       request: {
         project: this.project(), sensors: this.sensors, steps, mono, multi,
         cone: this.el('opt-cone').checked, no_legend: this.el('opt-no-legend').checked, grouping: this.el('opt-grouping').value,
+        ...(Object.keys(this.filters || {}).length ? { filters: this.filters } : {}),
       },
     };
   }

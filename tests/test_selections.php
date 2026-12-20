@@ -47,7 +47,8 @@ throws(fn () => $selections->update('0123456789ab', 'x', null), InvalidRequest::
 
 // The selection that gives some sensors (the name of a job's ZIP).
 $five = $drna['sensors'];
-$nameFor = fn (array $sensors, ?array $available = []): ?string => $selections->forSensors($sensors, fn () => $available)['name'] ?? null;
+$nameFor = fn (array $sensors, ?array $available = []): ?string => $selections->forSensors($sensors, [],
+    fn () => null === $available ? null : array_fill_keys($available, []))['name'] ?? null;
 eq('DRNA Centro', $nameFor(array_reverse($five), null), 'same sensors in any order');
 eq(null, $nameFor(['barajas', 'erillas'], $five), 'sensors of no selection');
 eq(null, $nameFor(['alcolea', 'barajas'], $five), 'part of a selection that the project has whole: not it');

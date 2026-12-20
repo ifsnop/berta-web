@@ -1,6 +1,6 @@
 <?php
 // GET api/download.php?id=<job>          → ZIP of the job's output/ (KMZ stored, not recompressed),
-//                                          named after the saved selection with the job's sensors, if there is one
+//                                          named after the saved selection with the job's sensors and filters, if any
 // GET api/download.php?id=<job>&f=<path> → one file of output/
 
 declare(strict_types=1);
@@ -68,13 +68,19 @@ try {
 /** The name, fit for a file, of the saved selection with the job's sensors, or '' if there is none. */
 function selectionName(App $app, array $job): string
 {
-    $selection = $app->selections->forSensors($job['sensors'] ?? [], function () use ($app, $job): ?array {
+    $selection = $app->selections->forSensors($job['sensors'] ?? [], $job['filters'] ?? [], function () use ($app, $job): ?array {
         try {
             $sensors = $app->sensors->forProject($job['project']);
         } catch (InvalidRequest | BertaError) {
             return null; // the project was deleted or renamed, or BERTA cannot list it: no reason to fail the download
         }
-        return array_keys(array_filter($sensors, static fn (array $s): bool => (bool) $s['screening_existe']));
+        $usable = [];
+        foreach ($sensors as $name => $s) {
+            if ($s['screening_existe']) {
+                $usable[$name] = array_column(array_filter($s['filtros'] ?? [], static fn (array $f): bool => null === $f['error']), 'nombre');
+            }
+        }
+        return $usable;
     });
     return null === $selection ? '' : Selections::fileName($selection['name']);
 }

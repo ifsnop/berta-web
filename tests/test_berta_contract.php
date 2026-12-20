@@ -108,6 +108,34 @@ mkdir("$work/none/input/radar_data.rbk", 0777, true);
     '--progress'], [], "$work/none");
 check(0 !== $code && '' === $out && null !== BertaWeb\Berta::lastError($err), 'no .rdb: exit ≠ 0, E>, empty stdout');
 
+// filters.md §4: 'filtros' in every sensor, a malformed filter listed with its error, -F.
+check([] === array_filter($sensors, fn (array $s): bool => !is_array($s['filtros'] ?? null)), "'filtros' in every sensor");
+mkdir("$work/f/input/radar_data.rbk", 0777, true);
+foreach (['barajas', 'paracuellos1'] as $s) {
+    symlink("$rbk/$s.rdb", "$work/f/input/radar_data.rbk/$s.rdb");
+}
+file_put_contents("$work/f/input/radar_data.rbk/barajas.filter-este", "0, 300, 0, 180, 0, 400\n");
+file_put_contents("$work/f/input/radar_data.rbk/barajas.filter-mal", "60, 20, 0, 90, 0, 100\n");
+$listed = array_column(array_column($berta->listSensors("$work/f/input"), null, 'nombre')['barajas']['filtros'], null, 'nombre');
+eq([null, 1], [$listed['barajas.filter-este']['error'], count($listed['barajas.filter-este']['sectores'])], 'a valid filter: no error, its sectors');
+check(str_starts_with((string) $listed['barajas.filter-mal']['error'], 'línea 1: ') && [] === $listed['barajas.filter-mal']['sectores'],
+    'a malformed filter: "línea N: …", no sectors');
+$filtered = array_merge($job, ['steps' => ['min' => 100, 'max' => 100, 'step' => 1], 'mono' => true]);
+$run = fn (array $j): array => $berta->run(array_slice($berta->calculationArgs($j, "$work/f", $app->paths->cache()), 3), [], "$work/f");
+[$code, $out, $err] = $run($filtered + ['filters' => ['barajas' => 'barajas.filter-nada']]);
+check(0 !== $code && '' === $out && str_contains((string) BertaWeb\Berta::lastError($err), 'barajas.filter-este'),
+    '-F with an unknown filter: exit ≠ 0, nothing on stdout, E> listing the filters there are');
+[$code] = $run($filtered + ['filters' => ['barajas' => 'barajas.filter-este']]);
+$kml = function (string $file): string {
+    $zip = new ZipArchive();
+    $zip->open($file);
+    return (string) $zip->getFromIndex(0);
+};
+$mono = $kml("$work/f/output/MONO/100/barajas-FL100.kmz");
+check(0 === $code && str_contains($mono, 'barajas.filter-este'), '-F: exit 0, the filter named in the KML');
+$unfiltered = $kml("$work/c-level/output/MONO/100/barajas-FL100.kmz");
+check(strlen($mono) < strlen($unfiltered) && !str_contains($unfiltered, '.filter'), 'the filtered coverage is smaller');
+
 // §4: SIGTERM to the group stops BERTA and its -j processes; exit 255.
 mkdir("$work/long/input/radar_data.rbk", 0777, true);
 foreach (glob("$rbk/*.rdb") as $rdb) {

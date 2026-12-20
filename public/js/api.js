@@ -35,6 +35,7 @@ async function request(method, path, body) {
   return data;
 }
 
+const filterPath = (project, sensor) => `filters.php?p=${encodeURIComponent(project)}&s=${encodeURIComponent(sensor)}`;
 const sensorPath = (project, sensor) => `sensors.php?p=${encodeURIComponent(project)}&s=${encodeURIComponent(sensor)}`;
 
 export const api = {
@@ -56,8 +57,12 @@ export const api = {
     return request('POST', `sensors.php?p=${encodeURIComponent(project)}${replace ? '&replace=1' : ''}`, form);
   },
   deleteSensor: (project, sensor) => request('DELETE', sensorPath(project, sensor)),
+  filterText: (project, sensor, label) => request('GET', `${filterPath(project, sensor)}&label=${encodeURIComponent(label)}`),
+  addFilter: (project, sensor, filter) => request('POST', filterPath(project, sensor), filter),
+  replaceFilter: (project, sensor, filter) => request('PUT', filterPath(project, sensor), filter),
+  deleteFilter: (project, sensor, label) => request('DELETE', `${filterPath(project, sensor)}&label=${encodeURIComponent(label)}`),
   selections: () => request('GET', 'selections.php'),
-  createSelection: (name, sensors) => request('POST', 'selections.php', { name, sensors }),
+  createSelection: (name, sensors, filters = {}) => request('POST', 'selections.php', { name, sensors, filters }),
   updateSelection: (id, changes) => request('PATCH', `selections.php?id=${encodeURIComponent(id)}`, changes),
   deleteSelection: (id) => request('DELETE', `selections.php?id=${encodeURIComponent(id)}`),
   zipUrl: (id) => `api/download.php?id=${encodeURIComponent(id)}`,

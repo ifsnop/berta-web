@@ -131,4 +131,44 @@ final class Sensors
         ksort($all, SORT_STRING);
         return $all;
     }
+
+    /**
+     * A project's sensors as api/sensors.php gives them: English keys, no server paths, and each sensor's filters
+     * [{name, label, error, sectors}].
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function forApi(string $project): array
+    {
+        $sensors = [];
+        foreach ($this->forProject($project) as $s) {
+            $sensors[] = [
+                'name' => $s['nombre'],
+                'base' => $s['base'],
+                'identifier' => $s['identificador'],
+                'type' => $s['tipo'],
+                'kind' => self::kind($s),
+                'usage' => $s['usage'],
+                'usage_group' => self::usageGroup($s['usage']),
+                'psr' => (bool) $s['psr'],
+                'lat' => (float) $s['lat'],
+                'lon' => (float) $s['lon'],
+                'range_nm' => $s['alcance_nm'],
+                'original_range_nm' => $s['original_range_nm'] ?? null,
+                'cone_deg' => $s['cono_grados'],
+                'origin' => $s['origin'],
+                'hides' => $s['hides'],
+                'screening_ok' => (bool) $s['screening_existe'],
+                'screening_version' => $s['screening_version'],
+                // label: what follows ".filter-" ('' for the plain <sensor>.filter); error: why it cannot be used, or null
+                'filters' => array_map(static fn (array $f): array => [
+                    'name' => $f['nombre'],
+                    'label' => (string) preg_replace('/^\.filter-?/', '', substr($f['nombre'], strlen((string) $s['nombre']))),
+                    'error' => $f['error'],
+                    'sectors' => $f['sectores'],
+                ], $s['filtros'] ?? []),
+            ];
+        }
+        return $sensors;
+    }
 }

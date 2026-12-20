@@ -12,10 +12,16 @@ namespace BertaWeb;
  * Screenings are not the user's to change (owner's decision): a SASSC sensor brought into a project to change its
  * range keeps using the SASSC screening, named by its absolute path in the project's .rdb, and is never copied.
  * Only an uploaded screening is the project's own, as sensors/<base>.scr next to its .rdb.
+ *
+ * Coverage filters (BERTA's docs/filters.md) are files next to the .rdb: <sensor>.filter or <sensor>.filter-<label>.
+ * They travel with the sensor (owner's decision): copying a SASSC sensor into the project copies all the filters of
+ * the sensors of its .rdb, and changing a SASSC sensor's filter copies the sensor first, as changing its range does.
  */
 final class Projects
 {
     public const MAX_RANGE_NM = 500;
+    public const FILTER_LABEL_PATTERN = '/^[A-Za-z0-9_-]*$/D'; // empty: the plain <sensor>.filter
+    public const MAX_FILTER_BYTES = 65536;
 
     public function __construct(
         private readonly Paths $paths,
@@ -126,25 +132,7 @@ final class Projects
         $key = $data['psr'] ? Rdb::PRIMARY_RANGE : Rdb::SECONDARY_RANGE;
 
         if ('sassc' === $data['origin']) {
-            if (!$data['screening_existe']) {
-                throw new InvalidRequest("Sensor '$sensor' has no screening");
-            }
-            $content = $this->read((string) $data['rdb']);
-            // BERTA's resolved path (absolute, since berta-web passes absolute directories): the same file SASSC uses.
-            $content = Rdb::set($content, Rdb::SCREENING, (string) $data['screening']);
-            $content = Rdb::set($content, $key, Rdb::formatRange($rangeNm));
-            $sassc = $this->sensors->sassc();
-            $original = [];
-            foreach ($sassc as $name => $s) {
-                if ($s['base'] === $base) {
-                    $original[$name] = $s['alcance_nm'];
-                }
-            }
-            Files::writeAtomic("$dir/$base.rdb", $content);
-            $this->changeMeta($project, function (array $meta) use ($base, $original): array {
-                $meta['sensors'][$base] = ['origin' => 'sassc', 'original_range_nm' => $original, 'copied' => self::now()];
-                return $meta;
-            });
+            $this->copyFromSassc($project, $data, fn (string $rdb): string => Rdb::set($rdb, $key, Rdb::formatRange($rangeNm)));
             return;
         }
         $path = "$dir/$base.rdb";
@@ -153,8 +141,193 @@ final class Projects
     }
 
     /**
-     * Renames a project sensor's .rdb, and its screening when it is the project's own (uploaded): an .rdb with a
-     * primary renames both its sensors, x and x-psr. A screening that is SASSC's stays where it is.
+     * Copies a SASSC sensor's .rdb into the project, with its screening line set to the SASSC screening's absolute path
+     * (the screening is not copied), and all the filters of the sensors of that .rdb. The filters go first and the .rdb
+     * last, so the sensor never shows in the project without them.
+     *
+     * @param array<string, mixed> $data the SASSC sensor (forProject())
+     * @param callable(string): string|null $change applied to the .rdb's content before it is written
+     */
+    private function copyFromSassc(string $project, array $data, ?callable $change = null): void
+    {
+        if (!$data['screening_existe']) {
+            throw new InvalidRequest("Sensor '{$data['nombre']}' has no screening");
+        }
+        $base = (string) $data['base'];
+        $dir = $this->paths->project($project) . '/sensors';
+        // BERTA's resolved path (absolute, since berta-web passes absolute directories): the same file SASSC uses.
+        $content = Rdb::set($this->read((string) $data['rdb']), Rdb::SCREENING, (string) $data['screening']);
+        $content = null === $change ? $content : $change($content);
+        $original = [];
+        foreach ($this->sensors->sassc() as $name => $s) {
+            if ($s['base'] !== $base) {
+                continue;
+            }
+            $original[$name] = $s['alcance_nm'];
+            foreach ($s['filtros'] ?? [] as $filter) { // malformed ones too: they are the sensor's
+                $from = dirname((string) $s['rdb']) . '/' . $filter['nombre'];
+                Files::writeAtomic("$dir/{$filter['nombre']}", $this->read($from));
+            }
+        }
+        Files::writeAtomic("$dir/$base.rdb", $content);
+        $this->changeMeta($project, function (array $meta) use ($base, $original): array {
+            $meta['sensors'][$base] = ['origin' => 'sassc', 'original_range_nm' => $original, 'copied' => self::now()];
+            return $meta;
+        });
+    }
+
+    /**
+     * Adds or replaces a filter of a sensor: <sensor>.filter-<label>, or <sensor>.filter with an empty label. BERTA
+     * checks it first, in a temporary directory with the sensor's .rdb (filters.md §4.2): a rejected filter writes
+     * nothing and does not copy a SASSC sensor into the project. $oldLabel renames: the old file goes once the new
+     * one is written.
+     *
+     * @param string|list<array<int|string, int|float|string>> $content the file's text, or its sectors (six values each)
+     * @return string the filter's file name
+     */
+    public function saveFilter(string $project, string $sensor, string $label, string|array $content, bool $replace,
+        ?string $oldLabel = null): string
+    {
+        $this->requireProject($project);
+        $data = $this->sensor($project, $sensor);
+        $name = self::filterName($sensor, $label);
+        $oldName = null === $oldLabel ? null : self::filterName($sensor, $oldLabel);
+        $text = is_string($content) ? $content : self::sectorsText($content);
+        if (strlen($text) > self::MAX_FILTER_BYTES) {
+            throw new InvalidRequest('A filter has at most ' . self::MAX_FILTER_BYTES . ' bytes');
+        }
+        $existing = array_column($data['filtros'] ?? [], 'nombre');
+        if (null !== $oldName && !in_array($oldName, $existing, true)) {
+            throw new InvalidRequest("Sensor '$sensor' has no filter '$oldName'", 404);
+        }
+        if (in_array($name, $existing, true) && !$replace && $name !== $oldName) {
+            throw new InvalidRequest("Sensor '$sensor' already has the filter '$name'", 409, ['name' => $name]);
+        }
+        $this->checkFilter($data, $name, $text);
+        if ('sassc' === $data['origin']) {
+            $this->copyFromSassc($project, $data);
+        }
+        $dir = $this->paths->project($project) . '/sensors';
+        Files::writeAtomic("$dir/$name", $text);
+        if (null !== $oldName && $oldName !== $name) {
+            @unlink("$dir/$oldName");
+        }
+        $this->changeMeta($project, static fn (array $meta): array => $meta);
+        return $name;
+    }
+
+    /** Deletes a filter of a sensor; a SASSC sensor is copied into the project first, with its filters. */
+    public function deleteFilter(string $project, string $sensor, string $label): void
+    {
+        $this->requireProject($project);
+        $data = $this->sensor($project, $sensor);
+        $name = self::filterName($sensor, $label);
+        if (!in_array($name, array_column($data['filtros'] ?? [], 'nombre'), true)) {
+            throw new InvalidRequest("Sensor '$sensor' has no filter '$name'", 404);
+        }
+        if ('sassc' === $data['origin']) {
+            $this->copyFromSassc($project, $data);
+        }
+        @unlink($this->paths->project($project) . "/sensors/$name");
+        $this->changeMeta($project, static fn (array $meta): array => $meta);
+    }
+
+    /** The text of a filter of a sensor, comments included, for editing. */
+    public function filterText(string $project, string $sensor, string $label): string
+    {
+        $data = $this->sensor($project, $sensor);
+        $name = self::filterName($sensor, $label);
+        if (!in_array($name, array_column($data['filtros'] ?? [], 'nombre'), true)) {
+            throw new InvalidRequest("Sensor '$sensor' has no filter '$name'", 404);
+        }
+        return $this->read(dirname((string) $data['rdb']) . "/$name");
+    }
+
+    /** <sensor>.filter or <sensor>.filter-<label>, after checking the label (filters.md §4.3). */
+    public static function filterName(string $sensor, string $label): string
+    {
+        if (1 !== preg_match(self::FILTER_LABEL_PATTERN, $label) || strlen($label) > 64) {
+            throw new InvalidRequest("Invalid filter name '$label': letters without accents, digits, '_' and '-'");
+        }
+        return '' === $label ? "$sensor.filter" : "$sensor.filter-$label";
+    }
+
+    /**
+     * A filter file from its sectors: one line each, the six values in BERTA's order, with a decimal point and no
+     * exponent (filters.md §4.3). BERTA checks the values.
+     *
+     * @param list<array<int|string, int|float|string>> $sectors
+     */
+    public static function sectorsText(array $sectors): string
+    {
+        $lines = ['# rho_ini, rho_fin (NM), theta_ini, theta_fin (grados), fl_ini, fl_fin'];
+        foreach ($sectors as $sector) {
+            if (!is_array($sector) || 6 !== count($sector)) {
+                throw new InvalidRequest('Each sector has six values');
+            }
+            $values = [];
+            foreach (array_values($sector) as $value) {
+                if (!is_int($value) && !is_float($value)) {
+                    throw new InvalidRequest('The values of a sector are numbers');
+                }
+                $values[] = is_int($value) ? (string) $value
+                    : rtrim(rtrim(number_format($value, 9, '.', ''), '0'), '.');
+            }
+            $lines[] = implode(', ', $values);
+        }
+        return implode("\n", $lines) . "\n";
+    }
+
+    /** Has BERTA list a filter next to a link to the sensor's .rdb; throws with BERTA's message if it is malformed. */
+    private function checkFilter(array $data, string $name, string $text): void
+    {
+        $tmp = $this->paths->tmp() . '/filter-' . bin2hex(random_bytes(6));
+        mkdir($tmp, 0775, true);
+        try {
+            symlink((string) $data['rdb'], "$tmp/" . basename((string) $data['rdb']));
+            file_put_contents("$tmp/$name", $text);
+            $listed = null;
+            foreach ($this->berta->listSensors($tmp) as $sensor) {
+                foreach ($sensor['filtros'] ?? [] as $filter) {
+                    if ($filter['nombre'] === $name && $sensor['nombre'] === $data['nombre']) {
+                        $listed = $filter;
+                    }
+                }
+            }
+            if (null === $listed) {
+                throw new InvalidRequest("BERTA does not take '$name' as a filter of '{$data['nombre']}'", 422);
+            }
+            if (null !== $listed['error']) {
+                throw new InvalidRequest((string) $listed['error'], 422);
+            }
+        } finally {
+            Files::deleteTree($tmp);
+        }
+    }
+
+    /**
+     * The filters of the sensors of an .rdb, by file name. Not by a file name pattern: next to x.rdb, x-psr.filter*
+     * belongs to an x-psr.rdb if there is one.
+     *
+     * @return list<array{0: string, 1: string}> [sensor, filter file name]
+     */
+    private function filtersOfBase(string $project, string $base): array
+    {
+        $out = [];
+        foreach ($this->sensors->forProject($project) as $name => $sensor) {
+            if ($sensor['base'] === $base && 'sassc' !== $sensor['origin']) {
+                foreach ($sensor['filtros'] ?? [] as $filter) {
+                    $out[] = [(string) $name, (string) $filter['nombre']];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Renames a project sensor's .rdb, its filters, and its screening when it is the project's own (uploaded): an .rdb
+     * with a primary renames both its sensors, x and x-psr, and their filters. A screening that is SASSC's stays where
+     * it is.
      */
     public function renameSensor(string $project, string $sensor, string $newBase): void
     {
@@ -173,11 +346,18 @@ final class Projects
             throw new InvalidRequest("The project already has a sensor called '$newBase'", 409);
         }
         $content = $this->read("$dir/$base.rdb");
+        $filters = $this->filtersOfBase($project, $base);
         $ownScreening = self::ownScreening($data, $dir);
         if (null !== $ownScreening) {
             $content = Rdb::set($content, Rdb::SCREENING, "$newBase.scr");
             if (!@link($ownScreening, "$dir/$newBase.scr")) {
                 throw new \RuntimeException("Cannot rename the screening of '$base'");
+            }
+        }
+        foreach ($filters as [$name, $filter]) { // x.filter* and x-psr.filter* follow x.rdb
+            $renamed = $newBase . substr($name, strlen($base)) . substr($filter, strlen($name));
+            if (!@rename("$dir/$filter", "$dir/$renamed")) {
+                throw new \RuntimeException("Cannot rename the filter '$filter'");
             }
         }
         Files::writeAtomic("$dir/$newBase.rdb", $content);
@@ -245,7 +425,7 @@ final class Projects
         }
     }
 
-    /** Deletes a project sensor (its .rdb and screening). A SASSC sensor it hid shows again. */
+    /** Deletes a project sensor (its .rdb, screening and filters). A SASSC sensor it hid, with its own filters, shows again. */
     public function deleteSensor(string $project, string $sensor): void
     {
         $this->requireProject($project);
@@ -256,6 +436,9 @@ final class Projects
         $base = (string) $data['base'];
         $dir = $this->paths->project($project) . '/sensors';
         $ownScreening = self::ownScreening($data, $dir);
+        foreach ($this->filtersOfBase($project, $base) as [, $filter]) {
+            @unlink("$dir/$filter");
+        }
         @unlink("$dir/$base.rdb");
         if (null !== $ownScreening) {
             @unlink($ownScreening); // never a SASSC screening

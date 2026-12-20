@@ -55,7 +55,7 @@ final class Queue
      * calculation is already done (see enqueueOnce()).
      *
      * @param array<string, mixed> $request {project, sensors[], steps{min,max,step}, mono, multi, cone, no_legend
-     *     (default true), grouping}
+     *     (default true), grouping, filters{sensor: filter file name}}
      * @return string the job id
      */
     public function enqueue(array $request): string
@@ -74,7 +74,7 @@ final class Queue
         $tmp = $this->paths->jobs() . '/.tmp-' . $id;
         try {
             mkdir($tmp . '/input/radar_data.rbk', 0775, true);
-            $this->snapshot($job['_sensors'], $tmp . '/input/radar_data.rbk');
+            $this->snapshot($job['_sensors'], $job['filters'] ?? [], $tmp . '/input/radar_data.rbk');
             unset($job['_sensors']);
             Files::writeJson($tmp . '/job.json', $job);
             Files::writeJson($tmp . '/status.json', self::initialStatus());
@@ -324,6 +324,22 @@ final class Queue
             throw new InvalidRequest('Multi-radar needs at least two sensors');
         }
 
+        // At most one filter per sensor, one of its usable filters (BERTA's -F). Left out of the job when there is none.
+        $filters = $request['filters'] ?? [];
+        if (!is_array($filters) || ([] !== $filters && array_is_list($filters))) {
+            throw new InvalidRequest('filters must map sensors to filter names');
+        }
+        foreach ($filters as $sensor => $filter) {
+            if (!isset($chosen[$sensor])) {
+                throw new InvalidRequest("A filter for '$sensor', which is not a chosen sensor");
+            }
+            $usable = array_column(array_filter($chosen[$sensor]['filtros'] ?? [], fn (array $f): bool => null === $f['error']), 'nombre');
+            if (!is_string($filter) || !in_array($filter, $usable, true)) {
+                throw new InvalidRequest("Sensor '$sensor' has no usable filter " . (is_string($filter) ? "'$filter'" : ''));
+            }
+        }
+        ksort($filters, SORT_STRING);
+
         $grouping = $request['grouping'] ?? $this->config->string('default_grouping');
         if (!in_array($grouping, self::GROUPINGS, true)) {
             throw new InvalidRequest("grouping must be 'level' or 'sensor'");
@@ -332,13 +348,13 @@ final class Queue
         $job = ['project' => $project, 'sensors' => array_keys($chosen),
             'steps' => ['min' => $steps['min'], 'max' => $steps['max'], 'step' => $steps['step']],
             'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'],
-            'no_legend' => $flags['no_legend'], 'grouping' => $grouping];
+            'no_legend' => $flags['no_legend'], 'grouping' => $grouping] + ($filters ? ['filters' => $filters] : []);
         return $job + ['fingerprint' => $this->fingerprint($job, $chosen), '_sensors' => $chosen];
     }
 
     /**
      * Identifies a calculation by everything its result depends on: the request, the content (not the date or path)
-     * of every .rdb and screening, and BERTA's code. The order of the sensors does not matter, nor does the grouping
+     * of every .rdb, screening and chosen filter, and BERTA's code. The order of the sensors does not matter, nor does the grouping
      * without single-radar output or the legend without multi-radar, nor the step
      * of a single level.
      *
@@ -350,8 +366,11 @@ final class Queue
         $hashes = []; // by path: x and x-psr share their files
         $data = [];
         foreach ($sensors as $name => $sensor) {
-            foreach (['rdb', 'screening'] as $key) {
-                $path = (string) $sensor[$key];
+            $paths = [(string) $sensor['rdb'], (string) $sensor['screening']];
+            if (isset($job['filters'][$name])) { // its name is in $job: it is written in the KML
+                $paths[] = dirname((string) $sensor['rdb']) . '/' . $job['filters'][$name];
+            }
+            foreach ($paths as $path) {
                 $hashes[$path] ??= @sha1_file($path) ?: throw new \RuntimeException("Cannot read $path");
                 $data[$name][] = $hashes[$path];
             }
@@ -377,13 +396,22 @@ final class Queue
      * (uploaded, next to the .rdb); a SASSC screening is found by the absolute path the .rdb names, like a SASSC
      * sensor's, and is not copied.
      *
+     * Each chosen filter is copied next to its .rdb, also next to a SASSC sensor's link: BERTA looks for filters only
+     * in the directory of the .rdb it is given (filters.md §4.4), and the copy cannot change while the job waits.
+     *
      * @param array<string, array<string, mixed>> $sensors
+     * @param array<string, string> $filters sensor => filter file name
      */
-    private function snapshot(array $sensors, string $dir): void
+    private function snapshot(array $sensors, array $filters, string $dir): void
     {
         $done = [];
-        foreach ($sensors as $sensor) {
+        foreach ($sensors as $name => $sensor) {
             $rdb = (string) $sensor['rdb'];
+            if (isset($filters[$name])) { // x and x-psr share their .rdb, and each may have a filter
+                if (!copy(dirname($rdb) . '/' . $filters[$name], "$dir/{$filters[$name]}")) {
+                    throw new \RuntimeException("Cannot copy the filter {$filters[$name]}");
+                }
+            }
             $target = $dir . '/' . basename($rdb);
             if (isset($done[$target])) {
                 continue;

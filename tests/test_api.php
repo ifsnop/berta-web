@@ -149,6 +149,27 @@ check(in_array('barajas2', $names, true) && in_array('barajas', $names, true), '
 [$code, $list] = http('DELETE', 'api/sensors.php?p=demo&s=barajas2');
 check(200 === $code && !in_array('barajas2', array_column($list, 'name'), true), 'project sensor deleted');
 http('PATCH', 'api/sensors.php?p=demo&s=erillas', '{"range_nm":50}');
+// Filters of a sensor.
+$filterUrl = 'api/filters.php?p=demo&s=paracuellos1';
+eq(409, http('POST', 'api/filters.php?p=SASSC&s=paracuellos1', '{"label":"x","text":"0, 10, 0, 90, 0, 10"}')[0], 'SASSC filters read-only: 409');
+[$code, $answer] = http('POST', $filterUrl, '{"label":"mal","text":"60, 20, 0, 90, 0, 100"}');
+check(422 === $code && str_starts_with($answer['error'], 'línea 1'), 'malformed filter: 422 with BERTA\'s message');
+[$code, $list] = http('POST', $filterUrl, '{"label":"sur","sectors":[[20,60,150,210,0,400]]}');
+$p1 = array_column($list, null, 'name')['paracuellos1'];
+eq([201, 'sassc-modified', ['paracuellos1.filter-sur']], [$code, $p1['origin'], array_column($p1['filters'], 'name')], 'filter added: 201, the sensor copied');
+eq(409, http('POST', $filterUrl, '{"label":"sur","text":"0, 10, 0, 90, 0, 10"}')[0], 'filter exists: 409');
+[$code, $list] = http('PUT', $filterUrl, '{"label":"sur-2","old_label":"sur","text":"# a\n0, 10, 0, 90, 0, 10\n"}');
+eq([200, ['paracuellos1.filter-sur-2']], [$code, array_column(array_column($list, null, 'name')['paracuellos1']['filters'], 'name')], 'replaced and renamed');
+eq([200, "# a\n0, 10, 0, 90, 0, 10\n"], [http('GET', "$filterUrl&label=sur-2")[0], http('GET', "$filterUrl&label=sur-2")[1]['text']], 'its text');
+[$code, $queued] = http('POST', 'api/jobs.php', json_encode(['project' => 'demo', 'sensors' => ['paracuellos1'], 'mono' => true,
+    'steps' => ['min' => 100, 'max' => 100, 'step' => 1], 'filters' => ['paracuellos1' => 'paracuellos1.filter-sur-2']]));
+eq([201, ['paracuellos1' => 'paracuellos1.filter-sur-2']], [$code, array_column(http('GET', 'api/jobs.php')[1], 'job', null)[0]['filters'] ?? null],
+    'a job with a filter, given back in its data');
+[$code, $list] = http('DELETE', "$filterUrl&label=sur-2");
+eq([200, []], [$code, array_column(array_column($list, null, 'name')['paracuellos1']['filters'], 'name')], 'filter deleted');
+eq(404, http('DELETE', "$filterUrl&label=sur-2")[0], 'deleted filter: 404');
+http('DELETE', "api/jobs.php?id={$queued['id']}");
+
 [$code] = http('POST', 'api/projects.php?p=demo&action=reset');
 eq(200, $code, 'project reset');
 eq(array_column(http('GET', 'api/sensors.php?p=SASSC')[1], 'name'), array_column(http('GET', 'api/sensors.php?p=demo')[1], 'name'),
@@ -161,7 +182,8 @@ eq(404, http('GET', 'api/sensors.php?p=demo2')[0], 'deleted project: 404');
 
 // Saved selections (global).
 eq([200, []], array_slice(http('GET', 'api/selections.php'), 0, 2), 'selections: none at first');
-[$code, $sel] = http('POST', 'api/selections.php', '{"name":"drna centro","sensors":["paracuellos1","barajas"]}');
+[$code, $sel, $raw] = http('POST', 'api/selections.php', '{"name":"drna centro","sensors":["paracuellos1","barajas"]}');
+check(str_contains($raw, '"filters":{}'), 'a selection without filters: filters {}');
 eq(201, $code, 'selection created: 201');
 eq(['barajas', 'paracuellos1'], $sel['sensors'], 'selection sensors sorted');
 eq(409, http('POST', 'api/selections.php', '{"name":"DRNA Centro"}')[0], 'selection name taken: 409');

@@ -111,3 +111,9 @@
   display: block;
   white-space: nowrap;
 }
+
+/* The "Filtro" column: a select and the button that opens the filters dialog, inside a selectable row. */
+.filter-cell { overflow: visible !important; padding-top: 2px !important; padding-bottom: 2px !important; }
+.filter-cell .form-select-sm { min-width: 0; padding-top: 0; padding-bottom: 0; }
+.filter-manage { padding: 0 .4rem; line-height: 1.4; }
+.filter-sectors input { min-width: 4.5rem; }

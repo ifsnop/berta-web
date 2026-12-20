@@ -6,6 +6,7 @@
 
 import { api, notify, formatNumber, formatLevel } from './api.js';
 import { dialog } from './dialog.js';
+import { filterLabel } from './filters.js';
 
 const STATES = {
   queued: { label: 'En cola', badge: 'secondary' },
@@ -104,7 +105,7 @@ export class JobList {
     const head = el('div', 'd-flex flex-wrap align-items-center gap-2');
     head.append(
       el('span', `badge text-bg-${state.badge}`, state.label),
-      el('strong', '', sensorsText(job.sensors)),
+      el('strong', '', sensorsText(job.sensors, job.filters)),
       el('span', 'badge text-bg-light border', job.project),
       el('span', 'text-body-secondary small', `${stepsText(job.steps)} · ${optionsText(job)}`),
       el('span', 'ms-auto text-body-secondary small', dateFormat.format(new Date(job.created))),
@@ -221,8 +222,8 @@ export class JobList {
     }
     if (status.state === 'failed' || status.state === 'cancelled') {
       button('Relanzar', 'outline-primary', async () => {
-        const { project, sensors, steps, mono, multi, cone, no_legend, grouping } = job;
-        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, no_legend, grouping }));
+        const { project, sensors, steps, mono, multi, cone, no_legend, grouping, filters } = job;
+        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, no_legend, grouping, filters }));
       });
     }
     if (status.state === 'finished' || status.state === 'failed' || status.state === 'cancelled') {
@@ -314,8 +315,10 @@ function kmzList(id, files, onPreview) {
   return list;
 }
 
-function sensorsText(sensors) {
-  return sensors.length <= 6 ? sensors.join(', ') : `${sensors.slice(0, 5).join(', ')} y ${sensors.length - 5} más`;
+/** The sensors of a job, each with its filter if it had one: "barajas, paracuellos1 (filtro sur)". */
+function sensorsText(sensors, filters = {}) {
+  const names = sensors.map((n) => (filters?.[n] ? `${n} (filtro ${filterLabel(n, filters[n])})` : n));
+  return names.length <= 6 ? names.join(', ') : `${names.slice(0, 5).join(', ')} y ${names.length - 5} más`;
 }
 
 function stepsText(s) {

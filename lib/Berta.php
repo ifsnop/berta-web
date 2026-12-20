@@ -77,6 +77,9 @@ final class Berta
         if ($job['cone']) {
             $args[] = '-c';
         }
+        if (!empty($job['filters'])) { // never an empty -F: BERTA rejects it
+            array_push($args, '-F', implode(' ', $job['filters']));
+        }
         if ($job['no_legend'] ?? false) { // jobs queued by earlier versions do not say: with legend, as they were asked for
             $args[] = '--no-legend';
         }

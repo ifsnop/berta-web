@@ -20,9 +20,9 @@ async function start() {
     return;
   }
   const showTab = setUpTabs();
-  const picker = new SensorPicker((names) => {
-    form.setSensors(names);
-    selections.setTicked(names);
+  const picker = new SensorPicker((names, filters) => {
+    form.setSensors(names, filters);
+    selections.setTicked(names, filters);
   });
   const selections = new Selections(picker, showTab);
   const previewClear = document.getElementById('preview-clear');
@@ -33,6 +33,7 @@ async function start() {
   previewClear.addEventListener('click', () => preview.clear());
   const jobs = new JobList(config.poll_ms, (url, title) => preview.show(url, title), config.old_job_days);
   picker.uploadMax = config.upload_max_bytes;
+  picker.onReload = { before: () => selections.beforeProjectLoad(), after: () => selections.projectLoaded() };
   const showSensors = async () => {
     selections.beforeProjectLoad();
     try {

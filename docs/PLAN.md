@@ -287,6 +287,11 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   progress of combining the radars.
 - User manual in Spanish, `public/manual.html`, linked from the top bar (owner's request, 2026-12-18): projects, how
   they affect the sensors, saved selections, calculations and jobs.
+- Coverage filters (BERTA `a8d987e`, its `docs/berta-web-filters-plan.md`; ARCHITECTURE §4.1, §4.3, §8.5): a
+  "Filtro" column per sensor, a dialog to manage a project sensor's filters (checked by BERTA before saving; a SASSC
+  sensor is copied with all its filters first), `-F` with a copy of each filter in the job's snapshot and in its
+  fingerprint, and saved selections that keep each sensor's filter. The sensor map draws the chosen filters' sectors. Tests: `tests/test_filters.php`, checks in
+  `test_api` and `test_berta_contract`.
 
 ## Conventions
 

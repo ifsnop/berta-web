@@ -35,6 +35,7 @@
           <a href="#proyectos">Qué es un proyecto</a>
           <a href="#efecto">Cómo afecta a los sensores</a>
           <a href="#sensores">Buscar y marcar sensores</a>
+          <a href="#filtros">Filtros de cobertura</a>
           <a href="#selecciones">Selecciones guardadas</a>
           <a href="#calculo">Lanzar un cálculo</a>
           <a href="#trabajos">Trabajos y resultados</a>
@@ -180,6 +181,39 @@
           <p>Un sensor con «no» en la columna «Scr.» no tiene screening y no se puede marcar.</p>
         </section>
 
+        <section id="filtros">
+          <h2>Filtros de cobertura</h2>
+          <p>Un <strong>filtro</strong> quita sectores de la cobertura de un sensor: lo que el radar ve entre dos distancias,
+            entre dos acimuts y entre dos niveles de vuelo no cuenta en el cálculo. Un sensor puede tener varios filtros,
+            pero en cada cálculo se usa como mucho uno.</p>
+          <h3>Calcular con un filtro</h3>
+          <p>Elige el filtro en la columna «Filtro» de la lista. Por defecto es «Sin filtro». Elegirlo no marca el
+            sensor: márcalo también. La etiqueta del sensor en «Sensores elegidos» dice con qué filtro se calcula: <span class="sensor-chip">radar_a · sur</span>. Un filtro
+            «con errores» no se puede elegir; pasa el ratón por encima para ver el motivo. El secundario y el primario de un
+            radar (<code>radar_a</code> y <code>radar_a-psr</code>) tienen filtros distintos.</p>
+          <p>En el mapa, los sectores que quita el filtro de cada sensor marcado se ven en gris, con borde discontinuo; al
+            pasar el ratón por encima se ven sus distancias, acimuts y niveles. El dibujo es orientativo: BERTA mide la
+            distancia oblicua, desde la antena, y el mapa la dibuja sobre el suelo.</p>
+          <h3>Crear, cambiar o borrar filtros</h3>
+          <p>En un proyecto, el botón <strong>+</strong> (o <strong>✎</strong>, si ya tiene filtros) de la columna «Filtro»
+            abre la lista de filtros del sensor, con «Nuevo filtro», «Editar» y «Borrar». Cada filtro tiene un nombre
+            (letras sin tilde, cifras, guion y guion bajo; vacío es el filtro «principal») y una lista de sectores:</p>
+          <ul>
+            <li><strong>rho inicial y final</strong>: distancia oblicua desde la antena, en millas náuticas.</li>
+            <li><strong>theta inicial y final</strong>: acimut en grados desde el norte geográfico, en sentido horario. Si la
+              inicial es mayor que la final, el sector pasa por el norte (de 330 a 30, por ejemplo); de 0 a 360 es el círculo
+              completo.</li>
+            <li><strong>FL inicial y final</strong>: niveles de vuelo, los dos incluidos.</li>
+          </ul>
+          <p>Puedes editar con la tabla o con «Texto del fichero», que admite comentarios (desde <code>#</code> hasta el final
+            de la línea). Si guardas desde la tabla, los comentarios se pierden; la aplicación avisa. Antes de guardar, BERTA
+            comprueba el filtro: si tiene un error, lo dice y no se guarda nada.</p>
+          <p>La primera vez que cambias un filtro de un sensor de SASSC, el sensor se copia al proyecto, como al cambiar su
+            alcance, con todos sus filtros. SASSC no se modifica.</p>
+          <p>Si borras o renombras el filtro de un sensor marcado, el sensor se desmarca: nunca se calcula sin el filtro
+            elegido o con otro.</p>
+        </section>
+
         <section id="selecciones">
           <h2>Selecciones guardadas</h2>
           <p>Una <strong>selección</strong> es un grupo de sensores con nombre, para no tener que marcarlos uno a uno cada
@@ -219,6 +253,10 @@
             indica y marca los demás. Ese sensor sigue en la selección aunque guardes cambios.</p>
           <p>Las selecciones recuerdan los sensores por su nombre. Si renombras un sensor de un proyecto, actualiza las
             selecciones que lo incluyan.</p>
+          <h3>Selecciones y filtros</h3>
+          <p>Una selección guarda también el filtro de cada sensor. Al usarla, cada sensor se marca con su filtro. Si al
+            proyecto le falta ese filtro, o lo tiene con errores, el sensor no se marca y el panel lo dice («falta el filtro
+            …»). Cambiar el filtro de un sensor marcado es un cambio sin guardar, como marcar o desmarcar un sensor.</p>
         </section>
 
         <section id="calculo">
@@ -251,7 +289,7 @@
             <li><strong>Mientras calcula:</strong> ves los niveles terminados, qué hace cada nivel en curso y cuánto lleva, y
               el tiempo que queda. Puedes cancelarlo. Si un nivel tarda mucho más que los demás, se avisa y no se da el
               tiempo que queda.</li>
-            <li><strong>Terminado:</strong> «Descargar ZIP» baja todos los ficheros. Si sus sensores son los de una
+            <li><strong>Terminado:</strong> «Descargar ZIP» baja todos los ficheros. Si sus sensores (con sus filtros) son los de una
               selección guardada, el nombre del ZIP incluye el de la selección. «Ver KMZ» muestra la lista, con «ver
               en el mapa» para cada uno. «Quitar del mapa» limpia la vista previa sin borrar el fichero.</li>
             <li><strong>Fallido o cancelado:</strong> «Relanzar» crea otro trabajo igual, con los
@@ -272,7 +310,8 @@
           <p>Tiene que ser versión 2. El mensaje explica el motivo y, si hay un error en el fichero, en qué registro
             está.</p>
           <h3>Un sensor de mi selección no se marca</h3>
-          <p>No existe en el proyecto actual o no tiene screening. El panel «Sensores elegidos» dice cuál es.</p>
+          <p>No existe en el proyecto actual, no tiene screening o al proyecto le falta el filtro que la selección guarda
+            para él. El panel «Sensores elegidos» dice cuál es y por qué.</p>
           <h3>En Google Earth no se ve nada al abrir un KMZ</h3>
           <p>Sus capas se abren desactivadas: márcalas en el panel «Lugares».</p>
           <h3>Chrome dice «Se ha bloqueado una descarga no segura»</h3>
