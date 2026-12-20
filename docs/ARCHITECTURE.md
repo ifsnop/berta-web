@@ -166,6 +166,10 @@ while there are queued or running jobs, and every 30 s otherwise. Polling is use
 because it does not hold a PHP process per open browser, works behind any proxy, and 2 s is enough for
 calculations that take minutes.
 
+For each level in progress it shows the sensor, how many have started and the time it has taken. `Queue::withTimes()`
+adds the times when the list is read, so they advance even while BERTA writes no markers. If a level takes over 30 s
+and 3 times the mean of the finished ones, it is flagged and no time left is given: it would be wrong.
+
 ### 5.4 Downloads and old jobs
 
 - The user chooses, when creating the job, whether the single-radar output is grouped **by level**
@@ -309,6 +313,16 @@ checks W7–W10.
 | J | When `x.rdb` (with a primary) and `x-psr.rdb` both give `x-psr`, the one from `x-psr.rdb` wins, with an `N>` warning, in `-l` and in the calculation. Before, one was dropped silently. | Users may name sensors `…-psr`. |
 
 Since the same release, every log line carries a date and a level letter (`V>` is detail, shown with `-v`).
+
+### 8.3 Pending, third round
+
+Planned in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20). **Pending**: berta-web does not depend on them.
+
+| # | Change | Reason |
+|---|---|---|
+| K | `--progress` markers inside the multi-radar part of a level. | It is the longest part and has no markers: minutes without news at FL000. |
+| L | `-j` hands out levels as processes become free, instead of fixing them at the start. | A slow level holds back the others of its process: 10 levels waiting behind FL000 while 3 processes were idle. |
+| M | Less time and memory for levels with very many rings (FL000, coastal radars). | `sierraespuna` has 266,649 rings at FL000: 5 GB were not enough. |
 
 ## 9. Repository layout
 

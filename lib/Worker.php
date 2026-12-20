@@ -6,7 +6,7 @@ namespace BertaWeb;
 
 /**
  * Runs queued jobs one at a time (ARCHITECTURE §5). Progress comes only from BERTA's stdout markers; the log
- * (stderr) goes to log.txt and is never parsed, except to show its last E> line when a job fails.
+ * (stderr) goes to log.txt and is never parsed, except to show its E> lines when a job fails.
  */
 final class Worker
 {
@@ -163,7 +163,7 @@ final class Worker
             $this->finish($id, Queue::FINISHED, null);
         } else {
             $log = (string) @file_get_contents($jobDir . '/log.txt');
-            $this->finish($id, Queue::FAILED, Berta::lastError($log) ?? "BERTA ended with code $exitCode");
+            $this->finish($id, Queue::FAILED, Berta::jobError($log) ?? "BERTA ended with code $exitCode");
         }
     }
 
@@ -185,7 +185,12 @@ final class Worker
                 if (!isset($parts[1])) {
                     return false;
                 }
-                $status['running'][(int) $parts[1]] = $parts[2] ?? null;
+                $level = (int) $parts[1];
+                $status['running'][$level] ??= ['sensor' => null, 'sensors' => 0, 'since' => time()];
+                if (isset($parts[2])) {
+                    $status['running'][$level]['sensor'] = $parts[2];
+                    $status['running'][$level]['sensors']++;
+                }
                 return true;
             case 'BERTA-NIVEL-TERMINADO':
                 if (!isset($parts[1])) {
@@ -196,6 +201,7 @@ final class Worker
                 if (!in_array($level, $status['done'], true)) {
                     $status['done'][] = $level;
                     sort($status['done']);
+                    $status['last_done'] = time();
                 }
                 return true;
         }

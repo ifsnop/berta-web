@@ -16,6 +16,9 @@ final class Queue
     public const FAILED = 'failed';
     public const CANCELLED = 'cancelled';
     public const FINAL_STATES = [self::FINISHED, self::FAILED, self::CANCELLED];
+    /** A level is slow when it takes longer than this many seconds and this many times the mean of the finished ones. */
+    private const SLOW_LEVEL_S = 30;
+    private const SLOW_LEVEL_TIMES = 3;
 
     public const GROUPINGS = ['level', 'sensor'];
     public const MAX_LEVEL = 600;
@@ -85,7 +88,7 @@ final class Queue
                 $job = $this->job($entry);
                 $status = $this->status($entry);
                 if (null !== $job && null !== $status) {
-                    $jobs[] = ['job' => $job, 'status' => $status];
+                    $jobs[] = ['job' => $job, 'status' => self::withTimes($status, time())];
                 }
             }
         }
@@ -163,12 +166,42 @@ final class Queue
     public static function initialStatus(): array
     {
         return ['state' => self::QUEUED, 'levels' => null, 'processes' => null, 'done' => [], 'running' => [],
-            'started' => null, 'eta_s' => null, 'finished' => null, 'pid' => null, 'worker_pid' => null,
+            'started' => null, 'last_done' => null, 'eta_s' => null, 'finished' => null, 'pid' => null, 'worker_pid' => null,
             'error' => null, 'kmz' => []];
     }
 
     /**
-     * JSON-safe status: 'running' is a map from level to sensor and must stay an object even when its keys
+     * Adds to a running job what depends on the moment it is read: the seconds each level in progress has taken
+     * ('elapsed_s') and whether it is far slower than the levels already finished ('slow'). With a slow level the
+     * time left cannot be estimated from the finished ones, so 'eta_s' is null.
+     *
+     * @param array<string, mixed> $status
+     * @return array<string, mixed>
+     */
+    public static function withTimes(array $status, int $now): array
+    {
+        if (self::RUNNING !== ($status['state'] ?? null)) {
+            return $status;
+        }
+        $done = count($status['done'] ?? []);
+        $mean = null; // seconds that one process takes per level, until the last finished level
+        if ($done > 0 && isset($status['last_done'], $status['started'])) {
+            $mean = ($status['last_done'] - strtotime($status['started'])) * max(1, (int) $status['processes']) / $done;
+        }
+        foreach ($status['running'] as $level => $running) {
+            $elapsed = max(0, $now - $running['since']);
+            $slow = null !== $mean && $elapsed > max(self::SLOW_LEVEL_S, self::SLOW_LEVEL_TIMES * $mean);
+            $status['running'][$level] += ['elapsed_s' => $elapsed, 'slow' => $slow];
+            if ($slow) {
+                $status['eta_s'] = null;
+            }
+        }
+        $status['running'] = (object) $status['running'];
+        return $status;
+    }
+
+    /**
+     * JSON-safe status: 'running' is a map from level to its progress and must stay an object even when its keys
      * are 0, 1, 2...
      *
      * @param array<string, mixed> $status

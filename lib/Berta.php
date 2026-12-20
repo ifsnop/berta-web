@@ -139,6 +139,30 @@ final class Berta
         return $last;
     }
 
+    /**
+     * Why a calculation failed, from its log, or null if it has no "E>" line. With -j the last lines only list the
+     * unfinished levels: the cause is the last error of the processes ("[k/n]") before the coordinator's first one,
+     * which says what process ended and, if the system killed it, why. Earlier errors may not have stopped anything.
+     */
+    public static function jobError(string $log): ?string
+    {
+        $process = $coordinator = null;
+        foreach (preg_split('/\R/', $log) ?: [] as $line) {
+            if (!preg_match('/^\S+ \S+ (\[\d+\/\d+\] )?E> (.*)$/u', $line, $m)) {
+                continue;
+            }
+            if ('' === $m[1]) {
+                $coordinator = trim($m[2]);
+                break;
+            }
+            $process = trim($m[2]);
+        }
+        if (!preg_match('/^\S+ \S+ \[\d+\/\d+\] /m', $log)) {
+            return self::lastError($log); // without -j there is a single process
+        }
+        return implode('. ', array_filter([$process, $coordinator])) ?: null;
+    }
+
     private static function firstLine(string $text): string
     {
         $line = trim(strtok($text, "\n") ?: '');

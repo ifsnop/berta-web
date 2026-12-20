@@ -50,8 +50,8 @@ while (true) {
         $line .= sprintf(' %d/%d', count($status['done']), $status['levels']);
         if ($status['running']) {
             $running = [];
-            foreach ($status['running'] as $level => $sensor) {
-                $running[] = 'FL' . str_pad((string) $level, 3, '0', STR_PAD_LEFT) . (null === $sensor ? '' : " $sensor");
+            foreach ($status['running'] as $level => $progress) {
+                $running[] = 'FL' . str_pad((string) $level, 3, '0', STR_PAD_LEFT) . (null === $progress['sensor'] ? '' : " {$progress['sensor']}");
             }
             $line .= ' [' . implode(', ', $running) . ']';
         }

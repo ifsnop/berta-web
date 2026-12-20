@@ -83,18 +83,7 @@ export class JobList {
       item.append(progress(status));
     }
     if (status.state === 'running') {
-      const running = Object.entries(status.running || {})
-        .map(([fl, sensor]) => formatLevel(fl) + (sensor ? ` ${sensor}` : ''));
-      const parts = [];
-      if (running.length) {
-        parts.push(`En curso: ${running.join(', ')}`);
-      }
-      if (status.eta_s !== null && status.eta_s !== undefined) {
-        parts.push(`quedan ${duration(status.eta_s)}`);
-      }
-      if (parts.length) {
-        item.append(el('div', 'small text-body-secondary mt-1', parts.join(' · ')));
-      }
+      item.append(...runningLevels(job, status));
     }
     if (status.error) {
       item.append(el('div', 'small text-danger mt-1', status.state === 'failed' ? `Error: ${errorText(status.error)}` : errorText(status.error)));
@@ -227,6 +216,34 @@ function el(tag, className, text) {
     node.textContent = text;
   }
   return node;
+}
+
+/** One line per level in progress, the slowest first, and the time left or why it is not known. */
+function runningLevels(job, status) {
+  const levels = Object.entries(status.running || {}).sort(([, a], [, b]) => b.elapsed_s - a.elapsed_s);
+  const lines = levels.map(([fl, level]) => el('div', `small ${level.slow ? 'text-warning-emphasis' : 'text-body-secondary'}`,
+    `${formatLevel(fl)}: ${levelStage(job, level)} · ${duration(level.elapsed_s)}`));
+  const slow = levels.filter(([, level]) => level.slow).map(([fl]) => formatLevel(fl));
+  if (slow.length) {
+    lines.push(el('div', 'small text-warning-emphasis', `${slow.join(', ')} ${slow.length > 1 ? 'tardan' : 'tarda'} mucho más `
+      + 'que los demás niveles: no se puede calcular el tiempo que queda. El cálculo sigue en marcha.'));
+  } else if (status.eta_s !== null && status.eta_s !== undefined) {
+    lines.push(el('div', 'small text-body-secondary', `Quedan ${duration(status.eta_s)}`));
+  }
+  lines[0]?.classList.add('mt-1');
+  return lines;
+}
+
+/**
+ * What a level is doing. BERTA has no marker for combining the radars, the longest part of a multi-radar level: it is
+ * what comes after the last sensor, so that sensor's own calculation (a second or two) is counted in it.
+ */
+function levelStage(job, level) {
+  const total = job.sensors.length;
+  if (job.multi && level.sensors >= total) {
+    return `combinando los ${total} radares`;
+  }
+  return level.sensor ? `${level.sensor} (${level.sensors} de ${total})` : 'empezando';
 }
 
 function progress(status) {

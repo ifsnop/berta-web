@@ -13,7 +13,7 @@ contract to whatever changed. If berta-web needs something new from BERTA, add i
 **Done.** BERTA `ef2694a` (PR #3): `--progress`, `-l --json`, `--cache-dir`, `-k … --rdb-dir … --json`, screening
 resolution next to the `.rdb`, and `-2` without `-1` writes no single-radar output (checks W1–W6). BERTA `21e6292`
 (PR #4): `-l` on an empty directory gives `[]`, a calculation with no `.rdb` fails, `--mono-layout`, and a
-sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The submodule points to `21e6292`.
+sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The submodule points to `c6ea870`.
 (`php berta/main.php -h | grep -- --mono-layout` prints one line.)
 
 ## Phase 1 — Queue and worker (no interface) — done
@@ -72,11 +72,12 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
    - Every second: `claim()`. With a job: start BERTA in its own process group (`setsid` as the first element of
      the `proc_open` array: then the PID from `proc_get_status()` is also the group's), current directory = job
      directory, stdout → markers, stderr → `log.txt`.
-   - State (at most one write per second): `levels`, `processes`, `done`, `running` (levels with their
-     sensor), `started`, `eta_s` (linear on the finished levels), `pid` (BERTA's, also its group), `worker_pid`.
+   - State (at most one write per second): `levels`, `processes`, `done`, `running` (per level: current
+     `sensor`, number of `sensors` started, `since`), `started`, `last_done` (when the last level finished), `eta_s`
+     (linear on the finished levels), `pid` (BERTA's, also its group), `worker_pid`.
    - `cancel` present → SIGTERM to the group and, if still alive after 10 s, SIGKILL.
    - When BERTA exits: code 0 → `finished` with the list of KMZ (paths relative to `output/`, with their size);
-     cancelled → `cancelled`; any other code → `failed` with the last `E>` line of the log. Delete `running/<id>`.
+     cancelled → `cancelled`; any other code → `failed` with the cause from the log's `E>` lines (`Berta::jobError()`). Delete `running/<id>`.
      Cancelled versus failed is decided by the presence of `cancel`, not by the code: BERTA stopped with SIGTERM
      exits 255, like an error. A finished job may have no KMZ at all (levels without coverage, e.g. `-s 0`): the
      interface says so instead of offering an empty ZIP.
@@ -99,7 +100,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 
 ```json
 {"state": "running", "levels": 41, "processes": 4, "done": [0, 10, 20],
- "running": {"30": "paracuellos1", "40": null}, "started": "2026-12-15T22:15:03Z", "eta_s": 312,
+ "running": {"30": {"sensor": "paracuellos1", "sensors": 2, "since": 1797286560}}, "started": "2026-12-15T22:15:03Z",
+ "last_done": 1797286571, "eta_s": 312,
  "finished": null, "pid": 12345, "worker_pid": 12340, "error": null, "kmz": []}
 ```
 
@@ -277,6 +279,10 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   - A v2 screening dropped on the sensor card is added to the project and ticked.
 - The provinces of the base map were in the file but hidden under the land (`bringToBack()` reversed the layers): the
   base map has its own pane now (`map.js`). The sensor map opens on the Peninsula (owner's request, 2026-12-20).
+- Progress detail (owner's question, 2026-12-20): each level in progress shows its sensor, how many have started and
+  its time; a level far slower than the finished ones is flagged and the time left is not given (`Queue::withTimes()`,
+  `tests/test_progress.php`). Found with 11 radars: FL000 took over 5 min and ended out of memory, the other 40 levels
+  78 s. A failed job shows the cause (out of memory), not BERTA's last line (the unfinished levels). What needs BERTA is in its `BERTA-WEB-PLAN.md` (*pending*, ARCHITECTURE §8.3).
 - User manual in Spanish, `public/manual.html`, linked from the top bar (owner's request, 2026-12-18): projects, how
   they affect the sensors, saved selections, calculations and jobs.
 

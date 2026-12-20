@@ -145,11 +145,15 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
   progress" at once. Progress is `finished / levels`. The levels in progress are those started and not finished.
 - After the last `BERTA-NIVEL-TERMINADO` there may be work without markers: `--min-altitude` (berta-web does not
   use it) and the final summary. The job has finished when the process exits.
+- The multi-radar part of a level comes after its last sensor marker and has no markers of its own, though it is the
+  longest part (minutes at FL000). *Pending* in BERTA: markers for it, and levels handed out as processes become free
+  (changes K and L, ARCHITECTURE §8.3). Today the levels are fixed: process k of N gets every N-th level.
 - If the stdout reader goes away, BERTA ends at the next marker (it leaves no orphan processes computing).
 - **stderr** is the log, one line per message: `YYYY-MM-DD HH:MM:SS.mmm X> text` (with `-j`, also `[k/n]`) with X =
   `E` (error), `N` (warning), `I` (information), `V` (detail, only with `-v`) or `D` (debug, `-vv`). Every line has
   the date and the letter. It is saved as is in `log.txt`. **It is not parsed** to
-  decide anything (the text can change). It is only shown: for example, the last `E>` line if the job fails.
+  decide anything (the text can change). It is only shown: for example, the `E>` lines if the job fails: with `-j`, the last one
+  of the processes (`[k/n]`) and the coordinator's first one, because its last one only lists the unfinished levels.
 - **Exit code**: 0 if all goes well; ≠ 0 if it fails (with `-j`, BERTA stops the other processes and says which
   levels are missing). An input directory with no `.rdb` fails too (exit 255, `E>`, empty stdout).
 - **Cancel**: SIGTERM to BERTA's process group. With `-j`, BERTA stops its processes, writes
@@ -225,7 +229,9 @@ Consequences for berta-web:
 single-radar output are in BERTA since commit `ef2694a` (PR #3; checks W1–W6 of `tests/verify_fixes.php`). The empty
 listing, the failing calculation with no `.rdb`, `--mono-layout` and the `x-psr` rule are in BERTA since `21e6292`
 (PR #4; checks W7–W10). That is the minimum version; the submodule always follows the latest of `master` (§1).
-Last review of the contract: `21e6292` (2026-12-16), checked by running BERTA. Quick check:
+Last review of the contract: `c6ea870` (2026-12-20), checked by running BERTA. New since `21e6292` (PR #5): running out
+of memory gives an `E>` line with the cause, PHP errors go to stderr instead of stdout, and `BERTA_MEMORY_LIMIT`
+overrides the 5 GB limit per process. Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout
