@@ -110,7 +110,8 @@ sudo systemctl restart php8.3-fpm
 Only `public/` is served; `lib/`, `bin/`, `data/` and `config.php` stay out of reach. Serve it over **HTTPS**:
 Chrome blocks every download over plain HTTP ("Se ha bloqueado una descarga no segura"), so over HTTP neither the
 job ZIP nor a single KMZ can be downloaded without each user overriding the warning every time. The certificate is
-covered in §5.1. `/etc/nginx/sites-available/berta-web`:
+covered in §5.1. If another server already provides HTTPS and forwards to this one, see §5.2 instead.
+`/etc/nginx/sites-available/berta-web`:
 
 ```
 server {
@@ -183,8 +184,46 @@ The certificate must be one the users' browsers already trust, for the name they
 A self-signed certificate is not a solution: every user would have to accept a security warning, and Chrome still
 treats the site as not secure.
 
-Check it: `curl -sI https://berta.example.org/api/config.php` answers `200` without certificate errors, and
+Check it: `curl -si https://berta.example.org/api/config.php` answers `200` and the settings as JSON, without
+certificate errors (`-i`, not `-I`: the API answers 405 to a `HEAD` request), and
 `curl -sI http://berta.example.org/` answers `301` to the `https://` address.
+
+### 5.2 Behind a reverse proxy
+
+When another nginx provides HTTPS and publishes berta-web under a path, for example
+`https://www.example.org/berta-web/`, forwarding to this server (here `192.0.2.10`). The application only uses
+relative addresses, so it works under any path as long as the proxy **removes the prefix**.
+
+On the proxy:
+
+```
+location ^~ /berta-web/ {
+    proxy_pass http://192.0.2.10:80/;         # the final slash removes /berta-web; without it, 404
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    client_max_body_size 55m;                 # screening uploads (nginx's default is 1 MB: error 413)
+    proxy_read_timeout 300s;                  # large ZIP downloads
+}
+```
+
+On this server, use a single `server` block: the second one of §5 with `listen 80;` instead of `listen 443 ssl http2;`,
+without the `ssl_*` and `Strict-Transport-Security` lines, and with the proxy's name in `server_name`
+(`www.example.org`). Leave out the block that redirects to HTTPS: behind the proxy it would redirect forever. If
+Ubuntu's default page answers instead, remove it: `sudo rm /etc/nginx/sites-enabled/default`.
+
+There is no login, so restrict access on the proxy if it can be reached from outside, and let port 80 of this server
+accept connections only from the proxy.
+
+Check it, first from the proxy machine and then from a user's:
+
+```
+curl -si -H 'Host: www.example.org' http://192.0.2.10/api/config.php   # 200 and JSON: this server is right
+curl -si https://www.example.org/berta-web/api/config.php              # 200 and JSON: the proxy is right
+```
 
 ## 6. Worker
 
@@ -265,3 +304,6 @@ sudo systemctl restart php8.3-fpm berta-worker@1
 HTTP, and Chrome blocks downloads over HTTP. Serve it over HTTPS (§5 and §5.1). Until then, each user can choose
 "Conservar" in the download warning every time; with managed Chrome, the `InsecureContentAllowedForUrls` policy
 with the site's address (`http://berta.example.org`) exempts it.
+
+**404 behind a reverse proxy.** The proxy forwards the path with its prefix (`/berta-web/…`), which does not exist on
+this server: `proxy_pass` must end in a slash (§5.2).
