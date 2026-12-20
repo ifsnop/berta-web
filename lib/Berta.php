@@ -77,6 +77,9 @@ final class Berta
         if ($job['cone']) {
             $args[] = '-c';
         }
+        if ($job['no_legend'] ?? false) { // jobs queued by earlier versions do not say: with legend, as they were asked for
+            $args[] = '--no-legend';
+        }
         array_push($args,
             '--mono-layout', $job['grouping'],
             '-j', 'auto',

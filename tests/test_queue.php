@@ -30,6 +30,7 @@ $bad = [
     'multi with one sensor' => ['sensors' => ['barajas'], 'multi' => true],
     'bad grouping' => ['grouping' => 'radar'],
     'mono not boolean' => ['mono' => 'yes'],
+    'no_legend not boolean' => ['no_legend' => 1],
 ];
 foreach ($bad as $what => $change) {
     throws(fn () => $queue->enqueue(array_merge($ok, $change)), InvalidRequest::class, "rejected: $what");
@@ -43,6 +44,7 @@ $id = $queue->enqueue($ok);
 $job = $queue->job($id);
 eq(['barajas', 'paracuellos1'], $job['sensors'], 'job.json sensors');
 eq('level', $job['grouping'], 'job.json grouping');
+eq(true, $job['no_legend'], 'no legend unless asked for');
 eq(Queue::QUEUED, $queue->status($id)['state'], 'status queued');
 check(is_file($paths->queue() . "/$id"), 'queue marker');
 $input = $paths->job($id) . '/input/radar_data.rbk';

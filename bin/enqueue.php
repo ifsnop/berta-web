@@ -1,7 +1,7 @@
 <?php
 // Queues a job from the command line and follows its progress until it ends.
 //
-//   php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20 -2 [-1] [-c] [-g level|sensor] [-p SASSC] [--no-wait]
+//   php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20 -2 [-1] [-c] [--legend] [-g level|sensor] [-p SASSC] [--no-wait]
 //
 // If the same calculation is already done (or queued, or running) and nothing has changed, that job is used.
 // Exit code: 0 if the job finished, 1 otherwise (or with --no-wait, 0 once it is queued).
@@ -14,9 +14,9 @@ use BertaWeb\App;
 use BertaWeb\InvalidRequest;
 use BertaWeb\Queue;
 
-$options = getopt('r:s:12cg:p:h', ['no-wait', 'help']);
+$options = getopt('r:s:12cg:p:h', ['no-wait', 'legend', 'help']);
 if (isset($options['h']) || isset($options['help']) || !isset($options['r'])) {
-    fwrite(STDERR, "Usage: php bin/enqueue.php -r \"s1 s2\" [-s min,max,step] [-1] [-2] [-c] [-g level|sensor] [-p project] [--no-wait]\n");
+    fwrite(STDERR, "Usage: php bin/enqueue.php -r \"s1 s2\" [-s min,max,step] [-1] [-2] [-c] [--legend] [-g level|sensor] [-p project] [--no-wait]\n");
     exit(isset($options['r']) ? 0 : 2);
 }
 
@@ -28,6 +28,7 @@ $request = [
     'mono' => isset($options['1']),
     'multi' => isset($options['2']),
     'cone' => isset($options['c']),
+    'no_legend' => !isset($options['legend']),
     'grouping' => $options['g'] ?? $app->config->string('default_grouping'),
 ];
 

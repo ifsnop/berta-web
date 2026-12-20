@@ -46,11 +46,17 @@ $first = $last;
 eq($first, $ask(), 'same request: the finished job');
 eq($first, $ask(['sensors' => ['paracuellos1', 'barajas']]), 'sensors in another order: the same job');
 eq($first, $ask(['grouping' => 'sensor']), 'grouping does not matter without single-radar output');
+eq($first, $ask(['steps' => ['min' => 100, 'max' => 100, 'step' => 10]]), 'the step does not matter with a single level');
 eq(1, count($queue->all()), 'no job was added');
 
 // What the result depends on.
 eq(null, $ask(['steps' => ['min' => 100, 'max' => 120, 'step' => 20]]), 'other levels: queued');
 eq(null, $ask(['cone' => true]), 'cone: queued');
+eq($first, $ask(['no_legend' => true]), 'no legend is the default: the same job');
+eq(null, $ask(['no_legend' => false]), 'with legend: queued');
+$single = ['sensors' => ['barajas'], 'mono' => true, 'multi' => false];
+eq(null, $ask($single), 'single-radar only: queued');
+eq($last, $ask($single + ['no_legend' => false]), 'the legend does not matter without multi-radar');
 eq(null, $ask(['sensors' => ['barajas', 'paracuellos1', 'paracuellos1-psr']]), 'one more sensor: queued');
 eq(null, $ask(['mono' => true]), 'single-radar too: queued');
 eq(null, $ask(['mono' => true, 'grouping' => 'sensor']), 'single-radar, another grouping: queued');

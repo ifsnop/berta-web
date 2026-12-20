@@ -54,7 +54,8 @@ final class Queue
      * Validates a request, creates the job with its input snapshot and puts it in the queue, even if the same
      * calculation is already done (see enqueueOnce()).
      *
-     * @param array<string, mixed> $request {project, sensors[], steps{min,max,step}, mono, multi, cone, grouping}
+     * @param array<string, mixed> $request {project, sensors[], steps{min,max,step}, mono, multi, cone, no_legend
+     *     (default true), grouping}
      * @return string the job id
      */
     public function enqueue(array $request): string
@@ -309,8 +310,8 @@ final class Queue
         }
 
         $flags = [];
-        foreach (['mono', 'multi', 'cone'] as $key) {
-            $value = $request[$key] ?? false;
+        foreach (['mono' => false, 'multi' => false, 'cone' => false, 'no_legend' => true] as $key => $default) {
+            $value = $request[$key] ?? $default;
             if (!is_bool($value)) {
                 throw new InvalidRequest("$key must be true or false");
             }
@@ -330,14 +331,16 @@ final class Queue
 
         $job = ['project' => $project, 'sensors' => array_keys($chosen),
             'steps' => ['min' => $steps['min'], 'max' => $steps['max'], 'step' => $steps['step']],
-            'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'], 'grouping' => $grouping];
+            'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'],
+            'no_legend' => $flags['no_legend'], 'grouping' => $grouping];
         return $job + ['fingerprint' => $this->fingerprint($job, $chosen), '_sensors' => $chosen];
     }
 
     /**
      * Identifies a calculation by everything its result depends on: the request, the content (not the date or path)
      * of every .rdb and screening, and BERTA's code. The order of the sensors does not matter, nor does the grouping
-     * without single-radar output.
+     * without single-radar output or the legend without multi-radar, nor the step
+     * of a single level.
      *
      * @param array<string, mixed> $job
      * @param array<string, array<string, mixed>> $sensors
@@ -357,6 +360,12 @@ final class Queue
         unset($job['sensors']);
         if (!$job['mono']) {
             unset($job['grouping']);
+        }
+        if (!$job['multi']) {
+            unset($job['no_legend']);
+        }
+        if ($job['steps']['min'] === $job['steps']['max']) {
+            unset($job['steps']['step']);
         }
         return sha1(json_encode([$job, $data, $this->berta->codeFingerprint()], JSON_THROW_ON_ERROR));
     }

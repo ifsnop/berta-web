@@ -81,6 +81,21 @@ eq(['MULTI/baras_para1/100.kmz', 'MULTI/baras_para1/120.kmz'], array_column(File
     'multi-radar KMZ per level');
 check([] !== glob($app->paths->cache() . '/barajas/barajas-FL100-????????.json.gz'), 'cache name carries the fingerprint');
 
+// §4: --no-legend, also in the processes of -j auto.
+[$code] = $calc(array_merge($job, ['no_legend' => true]), "$work/c-no-legend");
+eq(0, $code, '--no-legend: exit 0');
+$inKmz = function (string $dir, string $fl): array {
+    $zip = new ZipArchive();
+    $zip->open("$dir/output/MULTI/baras_para1/$fl.kmz");
+    $names = array_map(fn (int $i): string => (string) $zip->getNameIndex($i), range(0, $zip->numFiles - 1));
+    $kml = (string) $zip->getFromName(array_values(preg_grep('/\.kml$/', $names))[0]);
+    return [in_array('leyenda.png', $names, true), str_contains($kml, '<ScreenOverlay')];
+};
+foreach (['100', '120'] as $fl) {
+    eq([true, true], $inKmz("$work/c1", $fl), "FL$fl: legend in the KMZ by default");
+    eq([false, false], $inKmz("$work/c-no-legend", $fl), "FL$fl: none with --no-legend");
+}
+
 foreach (['level' => ['100', '120'], 'sensor' => ['barajas', 'paracuellos1']] as $grouping => $dirs) {
     [$code] = $calc(array_merge($job, ['mono' => true, 'grouping' => $grouping]), "$work/c-$grouping");
     $mono = array_values(array_diff(scandir("$work/c-$grouping/output/MONO") ?: [], ['.', '..']));

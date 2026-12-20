@@ -221,8 +221,8 @@ export class JobList {
     }
     if (status.state === 'failed' || status.state === 'cancelled') {
       button('Relanzar', 'outline-primary', async () => {
-        const { project, sensors, steps, mono, multi, cone, grouping } = job;
-        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, grouping }));
+        const { project, sensors, steps, mono, multi, cone, no_legend, grouping } = job;
+        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, no_legend, grouping }));
       });
     }
     if (status.state === 'finished' || status.state === 'failed' || status.state === 'cancelled') {
@@ -332,6 +332,9 @@ function optionsText(job) {
   }
   if (job.cone) {
     parts.push('con cono');
+  }
+  if (job.multi && !job.no_legend) {
+    parts.push('con leyenda');
   }
   return parts.join(', ');
 }

@@ -62,7 +62,7 @@ berta-web/
     │   ├── queue/<id>          empty marker; id = UTC date + random (order = FIFO)
     │   ├── running/<id>        marker of a job claimed by a worker
     │   └── <id>/
-    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, grouping, date; fingerprint (§5.1)
+    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, legend, grouping, date; fingerprint (§5.1)
     │       ├── status.json     state, current levels and sensors, done/total, ETA, error, PID
     │       ├── input/radar_data.rbk/   snapshot of the sensors used (see §4.3)
     │       ├── log.txt         BERTA's stderr
@@ -141,7 +141,7 @@ reused.
 1. `POST api/jobs.php` validates the request, creates `jobs/<id>/` with `job.json`, `status.json` and
    the snapshot, and finally the `queue/<id>` marker.
    **Nothing is calculated twice** (owner's request, 2026-12-20): `job.json` has a fingerprint of everything the
-   result depends on: the request (project, sensors in any order, levels, options; the grouping only with `-1`), the
+   result depends on: the request (project, sensors in any order, levels, options; the grouping only with `-1`, the legend only with `-2`), the
    **content** of each `.rdb` and screening, and BERTA's code (its `.php` files and `composer.lock`). If a finished
    job has the same one, the API answers 200 with that job (`reused: true`) instead of 201 with a new one, and the
    interface shows it in the list; so it does with a job that is running or queued. Failed, cancelled and deleted
@@ -217,7 +217,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `DELETE api/sensors.php?p=&s=` | Delete a project sensor (a SASSC one it hid shows again). Answers with the new sensor list. |
 | `POST api/sensors.php?p=[&replace=1]` (multipart, field `screening`) | Upload a v2 screening: 201 `{name, hides, replaced, sensors}`; 409 `{error, name}` if the project has that sensor (repeat with `replace=1`); 422 with BERTA's message if it rejects the file; 413 if too large. |
 | `GET  api/jobs.php` | List and state of the jobs. |
-| `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, grouping}`. |
+| `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, no_legend, grouping}`. |
 | `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |
 | `GET  api/download.php?id=[&f=]` | ZIP of the job or a single KMZ. |
 | `GET  api/selections.php` | The saved sensor selections, by name: `[{id, name, sensors, created, updated}]`. |
@@ -270,7 +270,8 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    kept when saving. Switching to another selection with unsaved changes asks first; switching project keeps them.
    The selection in use is kept in `localStorage`.
 4. **New calculation** (same tab, under the chosen sensors): steps (min, max, step; default 0, 400, 10), multi-radar
-   (`-2`), single-radar (`-1`) and cone of silence (`-c`) check boxes, and the grouping of the single-radar output
+   (`-2`), single-radar (`-1`), cone of silence (`-c`) and "Omitir leyenda" (`--no-legend`, ticked by default: owner's
+   request, 2026-12-20; only enabled with `-2`, the only output with a legend) check boxes, and the grouping of the single-radar output
    (by level or by sensor; only enabled with `-1`). The Calculate button queues the job for the ticked sensors.
 5. **Selections** ("Selecciones" tab): every saved selection with its sensors, and Nueva (with the sensors ticked
    now), Usar (ticks them and goes to the first tab), Renombrar and Borrar.
@@ -341,18 +342,14 @@ after 6 minutes; now it takes 56 s.
 | L | `-j` hands out levels as processes become free, instead of fixing them at the start. | A slow level held back the others of its process: 10 levels waited behind FL000 while 3 processes were idle. |
 | M | Gaps of under 1 m inside an azimuth's coverage are closed (BERTA owner's decision). | Rounding at sea level gave `sierraespuna` 266,649 rings at FL000, and 5 GB were not enough. Now 134, with 0.0035 % more area. |
 
-### 8.4 Pending, fourth round
+### 8.4 Done for berta-web, fourth round
 
-Asked for in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20); not in BERTA yet (checked in `e79e09f`).
+Planned in BERTA's `BERTA-WEB-PLAN.md` (2026-12-20) and done from the BERTA side (PR #8, commit `a5c5cc7`), with check
+W14. Nothing is pending.
 
 | # | Change | Reason |
 |---|---|---|
-| N | `--no-legend`: KMZ files without the colour legend. Without the option, as now. | The owner wants no legend by default (2026-12-20). |
-
-When it lands, in berta-web: a check box "Omitir leyenda", **ticked by default**, next to multi-radar, single-radar and
-cone of silence; a field in the job's request (so it enters the fingerprint of §5.1; a request without it omits the
-legend); the option in `Berta::calculationArgs()` and `bin/enqueue.php`; and the manual. The KMZ preview takes the
-legend from the KMZ, so it will have none either.
+| N | `--no-legend`: KMZ files without the colour legend. Without the option, as before. | The owner wants no legend by default (2026-12-20). |
 
 ## 9. Repository layout
 

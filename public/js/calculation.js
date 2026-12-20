@@ -66,7 +66,7 @@ export class CalculationForm {
     return {
       request: {
         project: this.project(), sensors: this.sensors, steps, mono, multi,
-        cone: this.el('opt-cone').checked, grouping: this.el('opt-grouping').value,
+        cone: this.el('opt-cone').checked, no_legend: this.el('opt-no-legend').checked, grouping: this.el('opt-grouping').value,
       },
     };
   }
@@ -76,6 +76,7 @@ export class CalculationForm {
     this.el('calc-problem').textContent = this.sensors.length ? (problem || '') : '';
     this.el('calc-submit').disabled = Boolean(problem) || this.busy;
     this.el('opt-grouping').disabled = !this.el('opt-mono').checked;
+    this.el('opt-no-legend').disabled = !this.el('opt-multi').checked; // only multi-radar KMZ have a legend
     const steps = this.#steps();
     if (this.#stepsOk(steps)) {
       const levels = Math.floor((steps.max - steps.min) / steps.step) + 1;

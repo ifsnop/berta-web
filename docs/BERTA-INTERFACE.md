@@ -2,7 +2,7 @@
 
 berta-web does not import BERTA's code: it runs it as a program (`php berta/main.php …`) with `proc_open` and an
 **array** of arguments (never a string for the shell). This document is the contract between the two. Everything in
-it exists in BERTA since commit `c1bb1e2` (PR #7, see §7).
+it exists in BERTA since commit `a5c5cc7` (PR #8, see §7).
 
 ## 1. BERTA inside the project
 
@@ -114,7 +114,7 @@ php berta/main.php -k /tmp/upload.scr --rdb-dir data/projects/<p>/sensors/ --jso
 ## 4. Calculating: `--progress`
 
 ```
-setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] --mono-layout level -j auto \
+setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [--no-legend] --mono-layout level -j auto \
     -d <job>/input -O <job>/output --cache-dir data/cache --progress
 ```
 
@@ -126,7 +126,7 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 | `-2` | Multi-radar: a KMZ per level in `output/MULTI/<set>/`. With a single sensor there is no multi-radar. **`-2` without `-1` writes nothing of the single-radar output** (its coverages are still computed, since they are the multi-radar's input). Without `-1` or `-2`, BERTA does single-radar. berta-web always passes the options explicitly. |
 | `-c` | Subtracts the cone of silence. |
 | `--mono-layout level\|sensor` | The job's grouping: single-radar files only in `MONO/<level>/` or only in `MONO/<sensor>/` (BERTA's default, `both`, writes both). Accepted without effect with `-2` alone. An unknown value fails with `E>`. berta-web always passes it. |
-| `--no-legend` | **Pending in BERTA** (ARCHITECTURE §8.4): not accepted yet, so berta-web does not pass it. KMZ files without the colour legend. |
+| `--no-legend` | Multi-radar KMZ files without the colour legend. berta-web passes it unless the job asks for the legend. Accepted without effect without `-2`. It does not change the cache. |
 | `-j auto` | Always. BERTA decides how many processes from cores and memory. |
 | `-d` | The job's input snapshot (holds `radar_data.rbk/`). |
 | `-O` | The job's output. |
@@ -175,7 +175,7 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] -
 ```
 output/MONO/<level>/<sensor>-FL<nnn>.kmz        a KMZ per sensor and level (--mono-layout level)
 output/MONO/<sensor>/<sensor>-FL<nnn>.kmz       the same, grouped by sensor (--mono-layout sensor)
-output/MULTI/<set>/<nnn>.kmz                    multi-radar of each level, with a colour legend
+output/MULTI/<set>/<nnn>.kmz                    multi-radar of each level, with a colour legend unless --no-legend
 output/MULTI/<set>/sensores.txt                 sensors of the set
 ```
 
@@ -183,7 +183,7 @@ output/MULTI/<set>/sensores.txt                 sensors of the set
 (`baras_para1`). The single-radar output is only in the layout the job asked for. For the download ZIP, walk `output/` and
 add every `.kmz` with its relative path.
 
-**Inside a KMZ** (what the map preview relies on; seen in `21e6292`): one `.kml` and, in a multi-radar KMZ, the legend
+**Inside a KMZ** (what the map preview relies on; seen in `21e6292`): one `.kml` and, in a multi-radar KMZ without `--no-legend`, the legend
 `leyenda.png` (a `ScreenOverlay`). Every `Placemark` has `<visibility>0</visibility>` (Google Earth opens them
 unticked), so visibility does not tell what to draw. A single-radar KMZ has one placemark at `Document` level. A
 multi-radar KMZ has the same coverage broken down in top-level folders (`monoradar`, `unica`, `multiradar-directa`,
@@ -238,7 +238,8 @@ listing, the failing calculation with no `.rdb`, `--mono-layout` and the `x-psr`
 Since `c6ea870` (PR #5), running out of memory gives an `E>` line with the cause, PHP errors go to stderr instead of
 stdout, and `BERTA_MEMORY_LIMIT` overrides the 5 GB limit per process. Since `c1bb1e2` (PR #6 and #7): compressed
 caches, `BERTA-MULTI`, levels handed out on demand, and gaps of under 1 m closed (checks O14, W11–W13).
-Last review of the contract: `e79e09f` (version 2.2, 2026-12-20; only the version number changed since `c1bb1e2`, checked by running BERTA). Quick check:
+Since `a5c5cc7` (PR #8): `--no-legend` (check W14).
+Last review of the contract: `a5c5cc7` (2026-12-20), checked by running BERTA. Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout
