@@ -16,13 +16,19 @@ export function baseMap(id) {
   map.attributionControl.setPrefix(false);
   map.attributionControl.addAttribution('Natural Earth');
   map.setView([40, -4], 5);
+  // The base map has a pane of its own, under the sensors and the coverages (overlayPane, 400). Not bringToBack():
+  // it sends each layer to the back in turn, which leaves the land on top of the provinces and borders.
+  const pane = map.createPane('basemap');
+  pane.style.zIndex = 250;
+  pane.style.pointerEvents = 'none';
   // A map in a hidden tab has no size: lay it out again when it shows (or its container changes size).
   new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById(id));
   basemap = basemap || fetch('geo/basemap.geojson').then((r) => r.json());
   basemap
     .then((geo) => {
-      L.geoJSON(geo, { interactive: false, style: (f) => STYLES[f.properties.kind] ?? STYLES.border })
-        .addTo(map).bringToBack();
+      // Drawn in the file's order: land, provinces, regions, borders.
+      L.geoJSON(geo, { pane: 'basemap', interactive: false, style: (f) => STYLES[f.properties.kind] ?? STYLES.border })
+        .addTo(map);
     })
     .catch(() => { /* the map still works without the outline */ });
   return map;

@@ -229,7 +229,8 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
 1. **Project** (top bar, the context of every tab): selector with create, rename, delete and reset.
 2. **Sensors** ("Sensores y cálculo" tab, left): one table with a check box per sensor (filter, sort, multiple
    selection) and a map with each sensor's position and range circle (ticked ones in red). Sensors can also be
-   ticked from the map. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
+   ticked from the map, which opens on the Iberian Peninsula (owner's request, 2026-12-20; the islands are a zoom
+   away) and then keeps the user's view. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
    Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range is
    edited in the table with a double click (a single click ticks the row); renaming and deleting are buttons on the
    project's own sensors. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**

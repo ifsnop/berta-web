@@ -12,6 +12,7 @@ import { dialog, NAME_PATTERN, NAME_HELP } from './dialog.js';
 import { baseMap, fitWhenVisible } from './map.js';
 
 const NM = 1852; // metres
+const PENINSULA = [[35.9, -9.6], [43.9, 3.4]]; // what the map shows at first: south-west and north-east corners
 const FILTER_KEY = 'berta-web.sensor-filters';
 
 export class SensorPicker {
@@ -66,7 +67,6 @@ export class SensorPicker {
   /** Shows a project's sensors (from api/sensors.php). The selection keeps the names that still exist. */
   async load(sensors, project = this.project, readonly = this.readonly) {
     await this.ready;
-    const changed = project !== this.project;
     this.project = project;
     if (readonly !== this.readonly) {
       this.readonly = readonly;
@@ -79,8 +79,7 @@ export class SensorPicker {
     this.sensors = new Map(sensors.map((s) => [s.name, s]));
     await this.table.replaceData(sensors);
     this.table.selectRow(sensors.filter((s) => previous.has(s.name) && s.screening_ok).map((s) => s.name));
-    this.#drawMarkers(changed || !this.drawn);
-    this.drawn = true;
+    this.#drawMarkers();
     this.#refresh();
     this.#applyFilters();
   }
@@ -155,6 +154,9 @@ export class SensorPicker {
 
   #createMap() {
     this.map = baseMap('map');
+    // The Iberian Peninsula, not every sensor: the islands would make it too small. After that the view is the
+    // user's, also when the project changes.
+    fitWhenVisible(this.map, PENINSULA);
     this.ranges = L.layerGroup().addTo(this.map);
     this.markerLayer = L.layerGroup().addTo(this.map);
   }
@@ -361,7 +363,7 @@ export class SensorPicker {
     }
   }
 
-  #drawMarkers(fit) {
+  #drawMarkers() {
     this.markerLayer.clearLayers();
     this.markers.clear();
     // Sensors at the same position (x and x-psr, several definitions of one site) share a marker.
@@ -380,10 +382,6 @@ export class SensorPicker {
       marker.sensorNames = sensors.map((s) => s.name);
       this.markers.set(key, marker);
       marker.addTo(this.markerLayer);
-    }
-    const all = [...this.sensors.values()];
-    if (fit && all.length) {
-      fitWhenVisible(this.map, L.latLngBounds(all.map((s) => [s.lat, s.lon])).pad(0.15));
     }
   }
 
