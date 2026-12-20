@@ -66,7 +66,7 @@ berta-web/
     │       ├── job.json        request: project, sensors, -s, -1/-2/-c, legend, grouping, filters, date; fingerprint (§5.1)
     │       ├── status.json     state, current levels and sensors, done/total, ETA, error, PID
     │       ├── input/radar_data.rbk/   snapshot of the sensors and filters used (see §4.3)
-    │       ├── log.txt         BERTA's stderr
+    │       ├── log.txt         BERTA's stderr ("Ver log" in the jobs tab)
     │       ├── cancel          if present, the worker stops the job
     │       └── output/{MONO,MULTI}/…kmz
     ├── selections/<id>.json    a saved sensor selection: {id, name, sensors, filters, created, updated}; global
@@ -336,7 +336,7 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),
 `projects.js`, `sensors.js`, `selections.js` (chosen sensors and saved selections), `calculation.js`, `jobs.js`,
-`dialog.js` (modals), `filters.js` (a sensor's filters dialog), `map.js` (a Leaflet map on the offline base map), `preview.js` (KMZ preview: the
+`dialog.js` (modals), `filters.js` (a sensor's filters dialog), `log.js` (a job's log), `map.js` (a Leaflet map on the offline base map), `preview.js` (KMZ preview: the
 multi-radar result folder of a multi-radar KMZ, everything in a single-radar one; BERTA-INTERFACE §4). The chosen project is kept in
 `localStorage`; the project and sensor lists are read again when the page comes back into view. Bootstrap, Tabulator and Leaflet are loaded as classic
 scripts (globals).
@@ -410,7 +410,7 @@ berta-web/
 ├── public/               ← DocumentRoot
 │   ├── index.html  manual.html (user manual, in Spanish)
 │   ├── css/  js/  vendor/  geo/basemap.geojson  favicon.svg
-│   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  jobs.php  download.php  selections.php
+│   └── api/  _bootstrap.php  config.php  projects.php  sensors.php  filters.php  jobs.php  download.php  selections.php
 ├── lib/                  autoload.php  App.php (wiring)  Config.php  Paths.php  Files.php (atomic writes)  Names.php
 │                         Berta.php (calls to main.php)  Sensors.php  Queue.php  Worker.php  Projects.php
 │                         Rdb.php (reads and changes one line of an .rdb)  Cleanup.php  Selections.php
