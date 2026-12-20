@@ -45,6 +45,18 @@ throws(fn () => $selections->get('0123456789ab'), InvalidRequest::class, 'unknow
 throws(fn () => $selections->get('../../x'), InvalidRequest::class, 'invalid id rejected', 'Invalid selection id');
 throws(fn () => $selections->update('0123456789ab', 'x', null), InvalidRequest::class, 'updating an unknown id: 404', 'not found');
 
+// The selection that gives some sensors (the name of a job's ZIP).
+$five = $drna['sensors'];
+$nameFor = fn (array $sensors, ?array $available = []): ?string => $selections->forSensors($sensors, fn () => $available)['name'] ?? null;
+eq('DRNA Centro', $nameFor(array_reverse($five), null), 'same sensors in any order');
+eq(null, $nameFor(['barajas', 'erillas'], $five), 'sensors of no selection');
+eq(null, $nameFor(['alcolea', 'barajas'], $five), 'part of a selection that the project has whole: not it');
+eq('DRNA Centro', $nameFor(['alcolea', 'barajas'], ['alcolea', 'barajas', 'erillas']), 'the project lacks the rest of the selection: it');
+eq(null, $nameFor(['alcolea', 'barajas'], null), 'the project is gone: only the same sensors count');
+eq('Aeropuertos_sur', $selections::fileName('Aeropuertos — sur'), 'file name: spaces and signs');
+eq('Málaga_y_o_Coruña', $selections::fileName('Málaga y/o: Coruña'), 'file name: accents kept');
+eq('', $selections::fileName('../'), 'file name: nothing left');
+
 $selections->delete($empty['id']);
 eq(['DRNA Centro'], array_column($selections->all(), 'name'), 'deleted');
 throws(fn () => $selections->get($empty['id']), InvalidRequest::class, 'a deleted selection is gone', 'not found');

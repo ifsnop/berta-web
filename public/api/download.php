@@ -1,5 +1,6 @@
 <?php
-// GET api/download.php?id=<job>          → ZIP of the job's output/ (KMZ stored, not recompressed)
+// GET api/download.php?id=<job>          → ZIP of the job's output/ (KMZ stored, not recompressed),
+//                                          named after the saved selection with the job's sensors, if there is one
 // GET api/download.php?id=<job>&f=<path> → one file of output/
 
 declare(strict_types=1);
@@ -7,8 +8,10 @@ declare(strict_types=1);
 require __DIR__ . '/_bootstrap.php';
 
 use BertaWeb\App;
+use BertaWeb\BertaError;
 use BertaWeb\InvalidRequest;
 use BertaWeb\Names;
+use BertaWeb\Selections;
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 try {
@@ -53,7 +56,8 @@ try {
     }
     $zip->close();
     register_shutdown_function(static fn () => @unlink($zipPath));
-    sendFile($zipPath, "berta-$id.zip", 'application/zip');
+    $selection = selectionName($app, $app->queue->job($id) ?? []);
+    sendFile($zipPath, 'berta-' . ('' === $selection ? '' : "$selection-") . "$id.zip", 'application/zip');
 } catch (InvalidRequest $e) {
     respond(['error' => $e->getMessage()], $e->httpStatus);
 } catch (Throwable $e) {
@@ -61,11 +65,27 @@ try {
     respond(['error' => 'Internal error: ' . $e->getMessage()], 500);
 }
 
+/** The name, fit for a file, of the saved selection with the job's sensors, or '' if there is none. */
+function selectionName(App $app, array $job): string
+{
+    $selection = $app->selections->forSensors($job['sensors'] ?? [], function () use ($app, $job): ?array {
+        try {
+            $sensors = $app->sensors->forProject($job['project']);
+        } catch (InvalidRequest | BertaError) {
+            return null; // the project was deleted or renamed, or BERTA cannot list it: no reason to fail the download
+        }
+        return array_keys(array_filter($sensors, static fn (array $s): bool => (bool) $s['screening_existe']));
+    });
+    return null === $selection ? '' : Selections::fileName($selection['name']);
+}
+
 function sendFile(string $path, string $name, string $type): never
 {
     header('Content-Type: ' . $type);
     header('Content-Length: ' . filesize($path));
-    header('Content-Disposition: attachment; filename="' . str_replace('"', '', $name) . '"');
+    // filename* has the real name; filename, for clients that do not know it, only ASCII.
+    $ascii = preg_replace('/[^\x20-\x7e]+/', '_', str_replace('"', '', $name));
+    header("Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($name));
     header('Cache-Control: no-store');
     readfile($path);
     exit;

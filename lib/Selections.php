@@ -38,6 +38,42 @@ final class Selections
         return Files::readJson($this->file($id)) ?? throw new InvalidRequest('Selection not found', 404);
     }
 
+    /**
+     * The selection that gives exactly these sensors, or null: the one with the same sensors or, failing that, one
+     * whose other sensors the project cannot calculate (using it there ticks only these). If several do, the first
+     * by name.
+     *
+     * @param list<string> $sensors
+     * @param callable(): ?list<string> $available the sensors the project can calculate, null if it is gone; called only if
+     *     needed
+     */
+    public function forSensors(array $sensors, callable $available): ?array
+    {
+        $wider = [];
+        foreach ($this->all() as $selection) {
+            if (array_diff($sensors, $selection['sensors'])) {
+                continue;
+            }
+            if (count($selection['sensors']) === count($sensors)) {
+                return $selection;
+            }
+            $wider[] = $selection;
+        }
+        $available = $wider ? $available() : null;
+        foreach (null === $available ? [] : $wider as $selection) {
+            if (!array_intersect(array_diff($selection['sensors'], $sensors), $available)) {
+                return $selection;
+            }
+        }
+        return null;
+    }
+
+    /** A selection's name as part of a file name: letters (accents too), digits, '.', '-' and '_'; may be empty. */
+    public static function fileName(string $name): string
+    {
+        return trim((string) preg_replace('/[^\p{L}\p{M}\p{N}.-]+/u', '_', $name), '_.-');
+    }
+
     /** @param mixed $sensors a list of sensor names */
     public function create(string $name, mixed $sensors = []): array
     {

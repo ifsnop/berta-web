@@ -313,3 +313,5 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   radars and 2.7 s with all of them.
 - Both maps draw the coast, so land and water are told apart (owner's request, 2026-12-20): `coast()` in `map.js`, from
   the land's outline and the file's `bbox`, with nothing more to download.
+- A job's ZIP carries the name of the saved selection with its sensors (owner's request, 2026-12-20; ARCHITECTURE §5):
+  `Selections::forSensors()`, `tests/test_selections.php`, `tests/test_api.php`.

@@ -186,6 +186,9 @@ and 3 times the mean of the finished ones, it is flagged and no time left is giv
   change I), so `output/` holds only that layout.
 - `GET api/download.php?id=<id>` builds a ZIP on the fly with everything in `output/`, as it is (in *store* mode:
   KMZ files are already compressed). `&f=<path>` downloads a single KMZ.
+  The ZIP is `berta-<selection>-<id>.zip` when a saved selection has the job's sensors (owner's request, 2026-12-20),
+  `berta-<id>.zip` otherwise. The selection is looked up when downloading, not kept in the job, so one saved or
+  renamed after the calculation counts. Sensors of the selection that the project cannot calculate are ignored.
 - A finished job may have no KMZ at all (levels without coverage); the interface says so instead of offering an
   empty ZIP.
 - **Nothing the user made is deleted automatically** (owner's decision, 2026-12-16): projects only with "Borrar"

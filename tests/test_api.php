@@ -106,6 +106,13 @@ check(in_array('MONO/barajas/barajas-FL100.kmz', $names, true) && !in_array('MON
     'ZIP grouped by sensor');
 eq([], glob($app->paths->tmp() . '/*.zip'), 'temporary ZIPs removed');
 
+// The ZIP is named after the saved selection with the job's sensors.
+$zipName = fn (): string => http('GET', "api/download.php?id={$level['id']}")[3]['content-disposition'];
+eq("attachment; filename=\"berta-{$level['id']}.zip\"; filename*=UTF-8''berta-{$level['id']}.zip", $zipName(), 'ZIP name without a selection');
+[, $saved] = http('POST', 'api/selections.php', '{"name":"Málaga 1","sensors":["paracuellos1","barajas"]}');
+eq("attachment; filename=\"berta-M_laga_1-{$level['id']}.zip\"; filename*=UTF-8''berta-M%C3%A1laga_1-{$level['id']}.zip", $zipName(), 'ZIP name with the selection');
+http('DELETE', "api/selections.php?id={$saved['id']}");
+
 [$code, , $raw] = http('GET', "api/download.php?id={$level['id']}&f=" . rawurlencode('MULTI/baras_para1/100.kmz'));
 check(200 === $code && strlen($raw) > 1000, 'single KMZ download');
 foreach (['../job.json', '../../../../etc/passwd', '/etc/passwd', 'MULTI/../../status.json'] as $evil) {
