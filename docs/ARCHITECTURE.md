@@ -224,7 +224,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `PATCH api/projects.php?p=` | Rename / change the description. |
 | `DELETE api/projects.php?p=` | Delete. |
 | `POST api/projects.php?p=&action=reset` | Back to SASSC. |
-| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, `kind` (`primary`, `secondary`, `modes`), `usage` (the `.rdb`'s line) and `usage_group` (`civil`, `military`, `other`), range, origin, whether it hides a SASSC sensor, whether its screening exists, and its `filters` `[{name, label, error, sectors}]`. |
+| `GET  api/sensors.php?p=` | The project's effective sensors: name, lat/lon, type, `kind` (`primary`, `secondary`, `modes`), `usage` (the `.rdb`'s line) and `usage_group` (`civil`, `military`, `other`), range, origin, whether it hides a SASSC sensor, whether its screening exists, and its `filters` `[{name, label, error, sectors, comments}]`. |
 | `GET  api/filters.php?p=&s=&label=` | A filter's text `{name, text}`, comments included (`label` empty: the plain `<sensor>.filter`). |
 | `POST api/filters.php?p=&s=` | Add `{label, text \| sectors}`: 201 with the sensor list; 409 if it exists; 422 with BERTA's message if malformed. A SASSC sensor is copied into the project first. |
 | `PUT  api/filters.php?p=&s=` | Replace `{label, text \| sectors, old_label?}` (`old_label`: rename it). Answers with the sensor list. |
@@ -234,6 +234,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `POST api/sensors.php?p=[&replace=1]` (multipart, field `screening`) | Upload a v2 screening: 201 `{name, hides, replaced, sensors}`; 409 `{error, name}` if the project has that sensor (repeat with `replace=1`); 422 with BERTA's message if it rejects the file; 413 if too large. |
 | `GET  api/jobs.php` | List and state of the jobs. |
 | `POST api/jobs.php` | Queue `{project, sensors[], steps, mono, multi, cone, no_legend, grouping, filters?}`; `filters` maps a chosen sensor to one of its usable filters (`-F`). |
+| `GET  api/jobs.php?id=&log=1` | `{log, truncated}`: the job's `log.txt` (BERTA's stderr), its last MB if longer, from a whole line. |
 | `DELETE api/jobs.php?id=` | Cancel (running or queued) or delete (finished). |
 | `GET  api/download.php?id=[&f=]` | ZIP of the job or a single KMZ. |
 | `GET  api/selections.php` | The saved sensor selections, by name: `[{id, name, sensors, filters, created, updated}]` (`filters`: `{sensor: filter}`, always an object). |
@@ -287,8 +288,9 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    default, malformed filters disabled with BERTA's error as their tooltip. Choosing one does not tick the sensor
    (a cell never changes the selection, as with the range); it applies while the sensor is ticked. In a
    project its ✎/+ button opens a dialog (`filters.js`) that lists, adds, edits and deletes the sensor's filters:
-   a table of sectors (rho, theta and FL, initial and final) or the file's text; a filter with comments opens as
-   text, and the table warns that saving from it loses them. On a SASSC sensor the dialog says the first change
+   each filter is shown as a table of its sectors (rho, theta and FL, initial and final), a malformed one as BERTA's
+   error, and edited in the same table (owner's request, 2026-12-21: no file text, no summary). Saving rewrites the
+   file without comments; the editor warns when the file has some (`comments` in the sensor list). On a SASSC sensor the dialog says the first change
    copies it into the project. A sensor and its filter are one choice: a ticked sensor whose filter disappears or
    turns malformed is unticked with a message. The map popup names the chosen filter, and the map draws the
    sectors of each ticked sensor's filter (owner's request, 2026-12-20) as grey hatched shapes with their levels in a
@@ -313,7 +315,9 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
 5. **Selections** ("Selecciones" tab): every saved selection with its sensors, and Nueva (with the sensors ticked
    now), Usar (ticks them and goes to the first tab), Renombrar and Borrar.
 6. **Jobs** ("Trabajos" tab; the tab shows how many are queued or running): list with state, progress bar, levels
-   and sensors in progress (each with its filter, "alcolea (filtro sur)"), time left, and buttons to cancel, relaunch, download the ZIP and see the KMZ files, next
+   and sensors in progress (each with its filter, "alcolea (filtro sur)"), time left, and buttons to cancel, relaunch, download the ZIP, see the KMZ files and **Ver log** (every state;
+   owner's request, 2026-12-21: BERTA's stderr in a modal, `log.js`, E> lines red and N> amber, "Actualizar" while
+   the job is queued or running, "Descargar" as `berta-<id>.log.txt`), next
    to a preview map of its own ("ver en el mapa"). "Quitar del mapa" takes the KMZ off that map; the file stays in
    the job.
 

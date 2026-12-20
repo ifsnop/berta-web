@@ -166,9 +166,22 @@ final class Sensors
                     'label' => (string) preg_replace('/^\.filter-?/', '', substr($f['nombre'], strlen((string) $s['nombre']))),
                     'error' => $f['error'],
                     'sectors' => $f['sectores'],
+                    // whether the file has comments of its own, which saving from the editor's table drops
+                    'comments' => self::hasComments(dirname((string) $s['rdb']) . '/' . $f['nombre']),
                 ], $s['filtros'] ?? []),
             ];
         }
         return $sensors;
+    }
+
+    /** Whether a filter file has a "#" comment, other than the header berta-web writes. */
+    private static function hasComments(string $file): bool
+    {
+        foreach (file($file, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+            if (str_contains($line, '#') && trim($line) !== Projects::SECTORS_HEADER) {
+                return true;
+            }
+        }
+        return false;
     }
 }

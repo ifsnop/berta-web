@@ -1,5 +1,5 @@
-// Dialog to manage a sensor's coverage filters (BERTA's docs/filters.md): list, add, edit (a table of sectors or the
-// file's text) and delete. BERTA checks a filter before it is saved; its message is shown as it comes. A change to a
+// Dialog to manage a sensor's coverage filters (BERTA's docs/filters.md): list (each filter as a table of its
+// sectors), add, edit (the same table) and delete. Saving from the table rewrites the file, without its comments. BERTA checks a filter before it is saved; its message is shown as it comes. A change to a
 // SASSC sensor's filter copies the sensor into the project first, as changing its range does (the server does it).
 
 import { api, notify, formatNumber } from './api.js';
@@ -87,24 +87,18 @@ class FilterDialog {
     if (!filters.length) {
       this.body.append(el('p', 'mb-0', 'Este sensor no tiene filtros.'));
     }
-    const list = el('div', 'list-group');
     for (const f of filters) {
-      const item = el('div', 'list-group-item d-flex flex-wrap align-items-center gap-2');
-      const text = el('div', 'me-auto');
-      text.append(el('strong', '', filterLabel(this.sensor.name, f.name)), ' ', el('code', 'small', f.name));
-      if (f.error) {
-        text.append(el('div', 'small text-danger', `No se puede usar: ${f.error}`));
-      } else {
-        text.append(el('div', 'small text-body-secondary',
-          `${formatNumber(f.sectors.length)} ${f.sectors.length === 1 ? 'sector' : 'sectores'}: ${f.sectors.map(sectorText).join(' · ')}`));
-      }
+      const item = el('section', 'filter-item mb-3');
+      const head = el('div', 'd-flex flex-wrap align-items-center gap-2 mb-1');
+      const title = el('h3', 'h6 mb-0 me-auto', filterLabel(this.sensor.name, f.name));
+      title.title = f.name;
       const actions = el('div', 'd-flex gap-1');
       actions.append(button('Editar', 'outline-secondary', () => this.showEditor(f)),
-        button('Borrar', 'outline-danger', (b) => this.#confirmDelete(f, actions, b)));
-      item.append(text, actions);
-      list.append(item);
+        button('Borrar', 'outline-danger', () => this.#confirmDelete(f, actions)));
+      head.append(title, actions);
+      item.append(head, f.error ? el('div', 'small text-danger', `No se puede usar: ${f.error}`) : sectorTable(f.sectors));
+      this.body.append(item);
     }
-    this.body.append(list);
     this.footer.replaceChildren(button('Nuevo filtro', 'primary', () => this.showEditor(null)),
       closeButton('Cerrar'));
   }
@@ -130,19 +124,13 @@ class FilterDialog {
     await this.onChanged(list);
   }
 
-  /** @param {object|null} filter null: a new one */
-  async showEditor(filter) {
-    let text = '';
-    if (filter) {
-      try {
-        text = (await api.filterText(this.project, this.sensor.name, filter.label)).text;
-      } catch (e) {
-        notify(e.message);
-        return;
-      }
-    }
-    const sectors = filter ? parseSectors(text) : [[0, 0, 0, 360, 0, 400].map(String)];
-    const hasComments = /#/.test(text.replace(/^\s*#\s*rho_ini.*$/m, ''));
+  /**
+   * The editor: the filter's name and a table of its sectors. A malformed filter opens with an empty row and BERTA's
+   * error; saving replaces it.
+   *
+   * @param {object|null} filter null: a new one
+   */
+  showEditor(filter) {
     this.body.replaceChildren(this.#intro());
 
     const name = el('input', 'form-control');
@@ -161,28 +149,14 @@ class FilterDialog {
     showFile();
     nameBox.append(nameLabel, name, fileName);
 
-    const modeBox = el('div', 'btn-group btn-group-sm mb-2');
-    modeBox.setAttribute('role', 'group');
-    modeBox.setAttribute('aria-label', 'Editar como');
-    const tableMode = el('button', 'btn btn-outline-secondary', 'Tabla');
-    const textMode = el('button', 'btn btn-outline-secondary', 'Texto del fichero');
-    for (const b of [tableMode, textMode]) {
-      b.type = 'button';
-      modeBox.append(b);
+    const notes = el('div', 'small mb-2');
+    if (filter?.error) {
+      notes.append(el('div', 'text-danger', `El fichero tiene un error y no se puede usar: ${filter.error}. Escribe sus sectores `
+        + 'de nuevo; al guardar, se sustituye.'));
     }
-    const warning = el('div', 'small text-warning-emphasis mb-2');
-    const tableBox = el('div');
-    const area = el('textarea', 'form-control font-monospace');
-    area.rows = 10;
-    area.spellcheck = false;
-    area.setAttribute('aria-label', 'Texto del filtro');
-    area.value = text || sectorsToText(sectors);
-    const textHelp = el('div', 'form-text', 'Un sector por línea: rho_ini, rho_fin, theta_ini, theta_fin, fl_ini, fl_fin, con '
-      + 'punto decimal. «#» empieza un comentario.');
-    const textBox = el('div');
-    textBox.append(area, textHelp);
-    const problem = el('div', 'text-danger small mt-2');
-    problem.setAttribute('aria-live', 'polite');
+    if (filter?.comments) {
+      notes.append(el('div', 'text-warning-emphasis', 'El fichero tiene comentarios: al guardar, se pierden.'));
+    }
 
     const rows = el('tbody');
     const addRow = (values = ['', '', '', '', '', '']) => {
@@ -204,73 +178,29 @@ class FilterDialog {
       rows.append(tr);
     };
     const table = el('table', 'table table-sm align-middle mb-1 filter-sectors');
-    const head = el('tr');
-    for (const f of FIELDS) {
-      head.append(el('th', 'small fw-semibold', f.unit ? `${f.label} (${f.unit})` : f.label));
-    }
-    head.append(el('th', ''));
-    const thead = el('thead');
-    thead.append(head);
-    table.append(thead, rows);
-    tableBox.append(table, button('Añadir sector', 'outline-primary btn-sm', () => addRow()),
+    table.append(tableHead(true), rows);
+    const sectors = filter && !filter.error ? filter.sectors.map((s) => FIELDS.map((f) => String(s[f.key]))) : [];
+    (sectors.length ? sectors : [filter ? undefined : ['0', '0', '0', '360', '0', '400']]).forEach((s) => addRow(s));
+    const problem = el('div', 'text-danger small mt-2');
+    problem.setAttribute('aria-live', 'polite');
+
+    this.body.append(nameBox, notes, table, button('Añadir sector', 'outline-primary btn-sm', () => addRow()),
       el('div', 'form-text', 'rho: distancia oblicua desde la antena, en NM. theta: grados desde el norte geográfico, en sentido '
         + 'horario; si theta inicial es mayor que la final, el sector pasa por el norte (0 y 360 es el círculo completo). FL: '
-        + 'ambos incluidos. Lo que queda dentro de un sector se quita de la cobertura.'));
+        + 'ambos incluidos. Lo que queda dentro de un sector se quita de la cobertura.'), problem);
 
-    let mode = null;
-    const tableSectors = () => [...rows.children].map((tr) => [...tr.querySelectorAll('input')].map((i) => i.value.trim()));
-    const setMode = (next) => {
-      if (next === mode) {
-        return;
-      }
-      problem.textContent = '';
-      if (next === 'table') {
-        const parsed = parseSectors(area.value);
-        if (mode === 'text' && parsed === null) {
-          problem.textContent = 'El texto no se puede pasar a la tabla: revisa las líneas, o guárdalo como texto.';
-          return;
-        }
-        rows.replaceChildren();
-        (parsed || []).forEach((s) => addRow(s));
-        if (!rows.children.length) {
-          addRow();
-        }
-        warning.textContent = hasComments ? 'Este filtro tiene comentarios en el fichero: si lo guardas desde la tabla, se pierden.' : '';
-      } else {
-        if (mode === 'table') {
-          area.value = sectorsToText(tableSectors());
-        }
-        warning.textContent = '';
-      }
-      mode = next;
-      tableBox.classList.toggle('d-none', mode !== 'table');
-      textBox.classList.toggle('d-none', mode !== 'text');
-      tableMode.classList.toggle('active', mode === 'table');
-      textMode.classList.toggle('active', mode === 'text');
-    };
-    tableMode.addEventListener('click', () => setMode('table'));
-    textMode.addEventListener('click', () => setMode('text'));
-    // A file with comments opens as text, so nothing is lost unless the user chooses the table.
-    setMode(hasComments || (filter && sectors === null) ? 'text' : 'table');
-
-    this.body.append(nameBox, modeBox, warning, tableBox, textBox, problem);
     const save = button('Guardar', 'primary', async (b) => {
       const label = name.value.trim();
       if (!LABEL_PATTERN.test(label)) {
         problem.textContent = 'El nombre solo admite letras sin tilde, cifras, guion y guion bajo.';
         return;
       }
-      let content;
-      if (mode === 'table') {
-        const values = tableSectors();
-        if (!values.length || values.some((s) => s.some((v) => v === '' || !Number.isFinite(Number(v))))) {
-          problem.textContent = 'Rellena los seis valores de cada sector con números.';
-          return;
-        }
-        content = { sectors: values.map((s) => s.map(Number)) };
-      } else {
-        content = { text: area.value };
+      const values = [...rows.children].map((tr) => [...tr.querySelectorAll('input')].map((i) => i.value.trim()));
+      if (!values.length || values.some((s) => s.some((v) => v === '' || !Number.isFinite(Number(v))))) {
+        problem.textContent = 'Rellena los seis valores de cada sector con números.';
+        return;
       }
+      const content = { sectors: values.map((s) => s.map(Number)) };
       b.disabled = true;
       problem.textContent = '';
       try {
@@ -290,25 +220,33 @@ class FilterDialog {
   }
 }
 
-/** The sectors of a filter's text as strings (comments and blank lines skipped), or null if a line is not six values. */
-function parseSectors(text) {
-  const sectors = [];
-  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, '').trim();
-    if (!line) {
-      continue;
-    }
-    const values = line.split(',').map((v) => v.trim());
-    if (values.length !== 6 || values.some((v) => !/^\d+(\.\d+)?$/.test(v))) {
-      return null;
-    }
-    sectors.push(values);
+/** The header of a sector table: the six columns, and an empty one for the remove buttons when editing. */
+function tableHead(editing) {
+  const head = el('tr');
+  for (const f of FIELDS) {
+    head.append(el('th', 'small fw-semibold', f.unit ? `${f.label} (${f.unit})` : f.label));
   }
-  return sectors;
+  if (editing) {
+    head.append(el('th', ''));
+  }
+  const thead = el('thead');
+  thead.append(head);
+  return thead;
 }
 
-function sectorsToText(sectors) {
-  return `# rho_ini, rho_fin (NM), theta_ini, theta_fin (grados), fl_ini, fl_fin\n${(sectors || []).map((s) => s.join(', ')).join('\n')}\n`;
+/** A filter's sectors, read only. */
+function sectorTable(sectors) {
+  const table = el('table', 'table table-sm table-bordered mb-0 filter-view');
+  const body = el('tbody');
+  for (const s of sectors) {
+    const tr = el('tr');
+    for (const f of FIELDS) {
+      tr.append(el('td', 'text-end', f.key.startsWith('fl') ? String(s[f.key]).padStart(3, '0') : formatNumber(s[f.key])));
+    }
+    body.append(tr);
+  }
+  table.append(tableHead(false), body);
+  return table;
 }
 
 /** One sector of BERTA's 'sectores', for people: "0–80 NM, 150°–210°, FL000–FL400". */

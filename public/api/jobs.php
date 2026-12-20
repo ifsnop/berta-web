@@ -4,6 +4,7 @@
 //                              grouping} (no_legend: true if missing) → 201 {id,
 //                              reused: false, state, created}; or 200 with reused: true and the job that already has
 //                              that result (or is queued or running), if nothing it depends on has changed
+// GET    api/jobs.php?id=&log=1 → {log, truncated}: BERTA's stderr for the job (its last MB if longer)
 // DELETE api/jobs.php?id=    → cancel a queued or running job, or delete an ended one
 
 declare(strict_types=1);
@@ -14,7 +15,7 @@ use BertaWeb\App;
 use BertaWeb\Queue;
 
 handle([
-    'GET' => fn (App $app) => $app->queue->all(),
+    'GET' => fn (App $app) => isset($_GET['log']) ? $app->queue->log(param('id')) : $app->queue->all(),
     'POST' => function (App $app): array {
         $job = $app->queue->enqueueOnce(jsonBody());
         return ['status' => $job['reused'] ? 200 : 201, 'body' => $job];

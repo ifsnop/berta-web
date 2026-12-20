@@ -44,6 +44,7 @@ export const api = {
   jobs: () => request('GET', 'jobs.php'),
   enqueue: (job) => request('POST', 'jobs.php', job),
   removeJob: (id) => request('DELETE', `jobs.php?id=${encodeURIComponent(id)}`),
+  jobLog: (id) => request('GET', `jobs.php?id=${encodeURIComponent(id)}&log=1`),
   projects: () => request('GET', 'projects.php'),
   createProject: (name, description) => request('POST', 'projects.php', { name, description }),
   updateProject: (project, name, description) => request('PATCH', `projects.php?p=${encodeURIComponent(project)}`, { name, description }),
@@ -57,7 +58,6 @@ export const api = {
     return request('POST', `sensors.php?p=${encodeURIComponent(project)}${replace ? '&replace=1' : ''}`, form);
   },
   deleteSensor: (project, sensor) => request('DELETE', sensorPath(project, sensor)),
-  filterText: (project, sensor, label) => request('GET', `${filterPath(project, sensor)}&label=${encodeURIComponent(label)}`),
   addFilter: (project, sensor, filter) => request('POST', filterPath(project, sensor), filter),
   replaceFilter: (project, sensor, filter) => request('PUT', filterPath(project, sensor), filter),
   deleteFilter: (project, sensor, label) => request('DELETE', `${filterPath(project, sensor)}&label=${encodeURIComponent(label)}`),

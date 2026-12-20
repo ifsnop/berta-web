@@ -436,6 +436,28 @@ final class Queue
         }
     }
 
+    /** The most of a log api/jobs.php sends: its end, where a failure is. */
+    public const LOG_MAX_BYTES = 1048576;
+
+    /**
+     * BERTA's stderr for a job (log.txt), or its last LOG_MAX_BYTES, starting at a whole line. Empty before the job
+     * starts.
+     *
+     * @return array{log: string, truncated: bool}
+     */
+    public function log(string $id): array
+    {
+        $this->requireJob(Names::validateJobId($id));
+        $file = $this->paths->job($id) . '/log.txt';
+        $size = (int) @filesize($file);
+        if ($size <= self::LOG_MAX_BYTES) {
+            return ['log' => (string) @file_get_contents($file), 'truncated' => false];
+        }
+        $tail = (string) @file_get_contents($file, false, null, $size - self::LOG_MAX_BYTES);
+        $newline = strpos($tail, "\n");
+        return ['log' => false === $newline ? $tail : substr($tail, $newline + 1), 'truncated' => true];
+    }
+
     /** @return array<string, mixed> */
     private function requireJob(string $id): array
     {

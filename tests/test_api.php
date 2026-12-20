@@ -107,6 +107,12 @@ check(in_array('MONO/barajas/barajas-FL100.kmz', $names, true) && !in_array('MON
 eq([], glob($app->paths->tmp() . '/*.zip'), 'temporary ZIPs removed');
 
 // The ZIP is named after the saved selection with the job's sensors.
+// The log of a job.
+[$code, $log] = http('GET', "api/jobs.php?id={$level['id']}&log=1");
+check(200 === $code && str_contains($log['log'], 'I> BERTA') && false === $log['truncated'], "a job's log: BERTA's stderr");
+eq(404, http('GET', 'api/jobs.php?id=20000101-000000-000000-dead&log=1')[0], 'log of an unknown job: 404');
+eq(400, http('GET', 'api/jobs.php?id=' . rawurlencode('../x') . '&log=1')[0], 'log with a bad id: 400');
+
 $zipName = fn (): string => http('GET', "api/download.php?id={$level['id']}")[3]['content-disposition'];
 eq("attachment; filename=\"berta-{$level['id']}.zip\"; filename*=UTF-8''berta-{$level['id']}.zip", $zipName(), 'ZIP name without a selection');
 [, $saved] = http('POST', 'api/selections.php', '{"name":"Málaga 1","sensors":["paracuellos1","barajas"]}');

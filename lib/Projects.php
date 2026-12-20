@@ -258,9 +258,12 @@ final class Projects
      *
      * @param list<array<int|string, int|float|string>> $sectors
      */
+    /** The first line of a filter written from sectors; not a comment of the user's (Sensors::forApi). */
+    public const SECTORS_HEADER = '# rho_ini, rho_fin (NM), theta_ini, theta_fin (grados), fl_ini, fl_fin';
+
     public static function sectorsText(array $sectors): string
     {
-        $lines = ['# rho_ini, rho_fin (NM), theta_ini, theta_fin (grados), fl_ini, fl_fin'];
+        $lines = [self::SECTORS_HEADER];
         foreach ($sectors as $sector) {
             if (!is_array($sector) || 6 !== count($sector)) {
                 throw new InvalidRequest('Each sector has six values');

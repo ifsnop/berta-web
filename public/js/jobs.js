@@ -7,6 +7,7 @@
 import { api, notify, formatNumber, formatLevel } from './api.js';
 import { dialog } from './dialog.js';
 import { filterLabel } from './filters.js';
+import { showLog } from './log.js';
 
 const STATES = {
   queued: { label: 'En cola', badge: 'secondary' },
@@ -29,6 +30,7 @@ export class JobList {
     this.oldJobDays = oldJobDays;
     this.onPreview = onPreview;
     this.list = document.getElementById('jobs-list');
+    this.jobs = new Map(); // id → job and status, as last read
     this.expanded = new Set();
     this.highlighted = null; // id of the job to point out
     this.timer = null;
@@ -39,6 +41,7 @@ export class JobList {
     let active = false;
     try {
       const jobs = await api.jobs();
+      this.jobs = new Map(jobs.map((j) => [j.id, j]));
       const busy = jobs.filter((j) => j.status.state === 'queued' || j.status.state === 'running').length;
       active = busy > 0;
       const badge = document.getElementById('jobs-badge'); // on the "Trabajos" tab
@@ -226,6 +229,12 @@ export class JobList {
         await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, no_legend, grouping, filters }));
       });
     }
+    const log = el('button', 'btn btn-sm btn-outline-secondary', 'Ver log');
+    log.type = 'button';
+    log.title = 'Lo que BERTA escribe mientras calcula';
+    log.addEventListener('click', () => showLog(job.id, `${sensorsText(job.sensors, job.filters)} · ${job.project}`,
+      () => ['queued', 'running'].includes(this.jobs.get(job.id)?.status.state)));
+    box.append(log);
     if (status.state === 'finished' || status.state === 'failed' || status.state === 'cancelled') {
       button('Borrar', 'outline-secondary', async () => {
         if (await dialog({ title: 'Borrar el trabajo', message: `Se borran el trabajo de ${sensorsText(job.sensors)} y sus ficheros.`,

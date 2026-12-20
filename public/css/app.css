@@ -117,3 +117,8 @@
 .filter-cell .form-select-sm { min-width: 0; padding-top: 0; padding-bottom: 0; }
 .filter-manage { padding: 0 .4rem; line-height: 1.4; }
 .filter-sectors input { min-width: 4.5rem; }
+
+/* A job's log: lines kept as written, wrapped only when too long for the window. */
+.log-text { white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow: auto; background: var(--bs-tertiary-bg); padding: .5rem .75rem; border-radius: .375rem; }
+/* A filter's sectors, read only, in the filters dialog. */
+.filter-view th, .filter-view td { white-space: nowrap; }

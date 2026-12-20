@@ -40,6 +40,8 @@ eq(['paracuellos1.filter-sur'], array_keys($p1), 'paracuellos1: its filter');
 eq(['sur', null, 20], [$p1['paracuellos1.filter-sur']['label'], $p1['paracuellos1.filter-sur']['error'],
     $p1['paracuellos1.filter-sur']['sectors'][0]['rho_ini_nm']], 'label, no error, sectors');
 eq('', $filtersOf('paracuellos1-psr', 'SASSC')['paracuellos1-psr.filter']['label'], 'the plain filter: empty label');
+eq([true, false], [$p1['paracuellos1.filter-sur']['comments'], $filtersOf('paracuellos1-psr', 'SASSC')['paracuellos1-psr.filter']['comments']],
+    'comments: whether the file has any');
 check(str_starts_with((string) $filtersOf('barajas', 'SASSC')['barajas.filter-mal']['error'], 'línea 1'), 'malformed: BERTA says why');
 eq([], $filtersOf('alcolea', 'SASSC'), 'no filters: []');
 
@@ -58,6 +60,7 @@ eq('sassc-modified', array_column($app->sensors->forApi('p'), null, 'name')['par
 eq("# rho_ini, rho_fin (NM), theta_ini, theta_fin (grados), fl_ini, fl_fin\n0, 40.5, 330, 30, 100, 200\n",
     file_get_contents("$dir/paracuellos1.filter-norte"), 'written from sectors, with a decimal point');
 eq($sur, $projects->filterText('p', 'paracuellos1', 'sur'), 'the text of a filter, comments included');
+check(!$filtersOf('paracuellos1')['paracuellos1.filter-norte']['comments'], 'written from sectors: its header is not a comment');
 eq($sasscBefore, array_map('sha1_file', glob("$rbk/*")), 'SASSC is not touched');
 throws(fn () => $projects->saveFilter('p', 'paracuellos1', 'sur', $sur, false), InvalidRequest::class, 'exists: 409', 'already has');
 $projects->saveFilter('p', 'paracuellos1', 'sur', "20, 70, 150, 210, 0, 400\n", true);
@@ -88,6 +91,17 @@ file_put_contents("$dir/paracuellos1-psr.filter-solo", "0, 10, 0, 90, 0, 10\n");
 $projects->renameSensor('p', 'paracuellos1', 'pa');
 check(is_file("$dir/paracuellos1-psr.filter-solo") && is_file("$dir/paracuellos1-psr.rdb"), 'renaming x leaves x-psr.rdb\'s filters');
 $projects->reset('p');
+
+// A job's log: the end of a long one, from a whole line.
+$logJob = $queue->enqueue(['project' => 'SASSC', 'sensors' => ['barajas'], 'steps' => ['min' => 100, 'max' => 100, 'step' => 1], 'mono' => true]);
+eq(['log' => '', 'truncated' => false], $queue->log($logJob), 'not started: an empty log');
+$line = str_repeat('x', 99) . "\n";
+file_put_contents($app->paths->job($logJob) . '/log.txt', "first\n" . str_repeat($line, (int) (Queue::LOG_MAX_BYTES / 100) + 5) . "E> last\n");
+$tail = $queue->log($logJob);
+check($tail['truncated'] && strlen($tail['log']) <= Queue::LOG_MAX_BYTES && str_starts_with($tail['log'], 'xxx') && str_ends_with($tail['log'], "E> last\n")
+    && !str_contains($tail['log'], 'first'), 'a long log: its last MB, from a whole line');
+throws(fn () => $queue->log('20000101-000000-000000-dead'), InvalidRequest::class, 'log of an unknown job', 'not found');
+$queue->cancel($logJob); // still queued: cancelling removes it
 
 // Jobs.
 $request = ['project' => 'SASSC', 'sensors' => ['paracuellos1', 'paracuellos1-psr', 'barajas'], 'steps' => ['min' => 100, 'max' => 100, 'step' => 1],
