@@ -1,18 +1,19 @@
 <?php
 // Builds the offline base map (public/geo/basemap.geojson) from Natural Earth GeoJSON (public domain):
 //
-//   php tools/make-basemap.php ne_50m_land.geojson ne_50m_admin_0_boundary_lines_land.geojson \
+//   php -d memory_limit=1G tools/make-basemap.php ne_10m_land.geojson ne_10m_admin_0_boundary_lines_land.geojson \
 //       ne_10m_admin_1_states_provinces_lines.geojson public/geo/basemap.geojson
 //
 // Source: https://github.com/nvkelso/natural-earth-vector (geojson/). Land polygons, land borders and the internal
 // boundaries of the countries in COUNTRIES (Spain: autonomous communities and provinces; Portugal: regions and
-// districts; only 1:10m has them) are clipped to the box below, which holds every real sensor and its range circle
-// (Iberian Peninsula, Balearic and Canary Islands, Madeira, the Azores), and coordinates are rounded to 0.001°
+// districts; only 1:10m has them) are clipped to the box below: Europe, North Africa and part of the Middle East,
+// which holds every real sensor and its range circle (Iberian Peninsula, Balearic and Canary Islands, Madeira, the
+// Azores) with the countries around them, and coordinates are rounded to 0.001°
 // (about 100 m). Run once during development: the application never needs internet access.
 
 declare(strict_types=1);
 
-const BOX = ['west' => -32.0, 'south' => 22.0, 'east' => 14.0, 'north' => 48.0];
+const BOX = ['west' => -32.0, 'south' => 15.0, 'east' => 45.0, 'north' => 72.0];
 const DECIMALS = 3;
 const COUNTRIES = ['ESP', 'PRT'];
 

@@ -233,18 +233,20 @@ one page could not hold the sensors, the jobs and the saved selections at once).
 address (`#sensores`, `#selecciones`, `#trabajos`).
 
 1. **Project** (top bar, the context of every tab): selector with create, rename, delete and reset.
-2. **Sensors** ("Sensores y cálculo" tab, left): one table with a check box per sensor (filter, sort, multiple
-   selection) and a map with each sensor's position and range circle (ticked ones in red). Sensors can also be
-   ticked from the map, which opens on the Iberian Peninsula (owner's request, 2026-12-20; the islands are a zoom
+2. **Sensors** ("Sensores y cálculo" tab, left), in two tabs under the same filters (owner's request, 2026-12-20: side
+   by side the map was too small to pick sensors on): **Lista**, one table with a check box per sensor (filter, sort,
+   multiple selection), and **Mapa**, with each sensor's position and range circle (ticked ones in red). The tab used
+   last is kept in `localStorage`. Sensors can also be ticked from the map, which opens on the Iberian Peninsula (owner's request, 2026-12-20; the islands are a zoom
    away) and then keeps the user's view. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
    Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range is
    edited in the table with a double click (a single click ticks the row); renaming and deleting are buttons on the
    project's own sensors. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**
    (or chosen with "Subir screening") is added to the project and ticked; in SASSC a drop is refused with a message,
    since screenings go into a project.
-   Filters by kind (Primario, Secundario, Modo S) and usage (Civil, Militar, Otros) apply to the table and the map
-   and are kept in `localStorage`; **a selected sensor is always shown**, whatever the filters, and hides when
-   deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
+   Filters by kind (Primario, Secundario, Modo S), usage (Civil, Militar, Otros) and name (ADSB, PSR: the name
+   contains that text, in any case; both on, either of them; off by default) are kept in `localStorage`. They and the
+   search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
+   filters and the text (owner's decision, 2026-12-20), and hides when deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
    `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the
    `.rdb`'s `usage:` line: BERTA's JSON does not carry it, and the calculation does not use it, so the list and the
@@ -264,7 +266,8 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    now), Usar (ticks them and goes to the first tab), Renombrar and Borrar.
 6. **Jobs** ("Trabajos" tab; the tab shows how many are queued or running): list with state, progress bar, levels
    and sensors in progress, time left, and buttons to cancel, relaunch, download the ZIP and see the KMZ files, next
-   to a preview map of its own ("ver en el mapa").
+   to a preview map of its own ("ver en el mapa"). "Quitar del mapa" takes the KMZ off that map; the file stays in
+   the job.
 
 The **user manual** (`public/manual.html`, linked from the top bar) is in Spanish, like the interface texts: it is
 for the users of the application, not for its developers. It names buttons and describes behaviour, so a change in
@@ -276,7 +279,7 @@ Libraries (copied into `public/vendor/`, with version and licence in `public/ven
 |---|---|
 | Bootstrap 5 | Layout, modals, alerts, progress bars. |
 | Tabulator | Sensor table with filter, sort and selection. |
-| Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles). It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
+| Leaflet | Sensor map, with an offline base map (coastlines and borders in GeoJSON, since there is no access to internet tiles): Europe, North Africa and part of the Middle East. It must cover all the real sensors: the Iberian Peninsula, the Balearic and Canary Islands, Madeira and the Azores (§10, phase 2). |
 | JSZip + @tmcw/togeojson | Preview of a job's KMZ on the preview map of the jobs tab ("ver en el mapa" in the KMZ list). JSZip is loaded only when a preview is opened. |
 
 The application's JavaScript is in ES modules (`public/js/*.js`): `app.js` (entry point), `api.js` (fetch),

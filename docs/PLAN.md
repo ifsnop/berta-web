@@ -154,8 +154,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
      buttons to cancel, relaunch (failed or cancelled), delete, download the ZIP and see the list of KMZ. Polls every `poll_ms` while there
      are queued or running jobs, and every 30 s otherwise.
 5. Offline base map in `public/geo/basemap.geojson`, built once during development with `tools/make-basemap.php` (no internet at run time) from Natural Earth
-   (public domain): land, borders and, for Spain and Portugal, province boundaries, clipped to about 22..48° N,
-   −32..14° E. It must cover every real
+   (public domain): land, borders and, for Spain and Portugal, province boundaries, clipped to about 15..72° N,
+   −32..45° E (22..48° N, −32..14° E until 2026-12-20). It must cover every real
    sensor and its range circle: the real data has radars in the Canary Islands (27.9° N), Madeira and the Azores
    (−27.1° E), which `berta/tests/measurements/data/iberia-basemap.json` (−14..10° E, 32..48° N) does not cover.
    Record the source and the clipping in `public/vendor/README.md`.
@@ -301,3 +301,10 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   directory names, JSON keys and comments. Only the interface texts are in Spanish (job states included, as
   labels). BERTA's own names stay as BERTA has them: its JSON keys (`nombre`, `screening_existe`…), its progress
   markers and its output files (`MONO/`, `MULTI/`, `sensores.txt`).
+- Owner's requests of 2026-12-20 (ARCHITECTURE §7):
+  - The base map covers Europe, North Africa and part of the Middle East, not only the countries next to Spain: about
+    1.7 MB, 500 KB compressed. Only Spain and Portugal have internal boundaries.
+  - The sensor card has two tabs, "Lista" and "Mapa", so the map can be large.
+  - Name filter (ADSB, PSR), off by default. The search text now applies to the map too, and no filter or text hides a
+    ticked sensor.
+  - "Quitar del mapa" in the KMZ preview.

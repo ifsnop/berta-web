@@ -25,11 +25,13 @@ async function start() {
     selections.setTicked(names);
   });
   const selections = new Selections(picker, showTab);
-  const preview = new KmzPreview(baseMap('preview-map'));
-  const jobs = new JobList(config.poll_ms, async (url, title) => {
-    document.getElementById('preview-hint').classList.add('d-none');
-    await preview.show(url, title);
-  }, config.old_job_days);
+  const previewClear = document.getElementById('preview-clear');
+  const preview = new KmzPreview(baseMap('preview-map'), (shown) => {
+    previewClear.classList.toggle('d-none', !shown);
+    document.getElementById('preview-hint').classList.toggle('d-none', shown);
+  });
+  previewClear.addEventListener('click', () => preview.clear());
+  const jobs = new JobList(config.poll_ms, (url, title) => preview.show(url, title), config.old_job_days);
   picker.uploadMax = config.upload_max_bytes;
   const showSensors = async () => {
     selections.beforeProjectLoad();
@@ -61,7 +63,7 @@ async function start() {
 
 /**
  * Bootstrap tabs; the one shown is kept in the address (#sensores, #selecciones, #trabajos), so a reload or a link
- * opens it. @return {function(string): void} shows a tab by name
+ * opens it. Only the page's own tabs: those inside the sensor card are SensorPicker's. @return {function(string): void} shows a tab by name
  */
 function setUpTabs() {
   const show = (name) => {
@@ -70,7 +72,7 @@ function setUpTabs() {
       bootstrap.Tab.getOrCreateInstance(button).show();
     }
   };
-  for (const button of document.querySelectorAll('[data-bs-toggle="tab"]')) {
+  for (const button of document.querySelectorAll('#main-tabs [data-bs-toggle="tab"]')) {
     button.addEventListener('shown.bs.tab', () => history.replaceState(null, '', `#${button.id.slice(4)}`));
   }
   show(location.hash.slice(1));

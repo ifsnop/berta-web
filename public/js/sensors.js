@@ -4,8 +4,9 @@
 // row), the project's own sensors can be renamed or deleted, and a v2 screening dropped on the sensor card (or
 // chosen with "Subir screening") is added to the project and ticked.
 //
-// Filters by kind (primary, secondary, Mode S) and usage (civil, military, other) apply to the table and the map, but
-// never to a selected sensor: it stays visible when its kind or usage is turned off, and hides when deselected.
+// The table and the map are two tabs of the sensor card ("Lista" and "Mapa"), under the same filters: kind (primary,
+// secondary, Mode S), usage (civil, military, other), name (contains "adsb", "psr"; off by default) and the search
+// text. They never apply to a selected sensor: it stays visible whatever they say, and hides when deselected.
 
 import { api, notify, formatNumber } from './api.js';
 import { dialog, NAME_PATTERN, NAME_HELP } from './dialog.js';
@@ -14,6 +15,7 @@ import { baseMap, fitWhenVisible } from './map.js';
 const NM = 1852; // metres
 const PENINSULA = [[35.9, -9.6], [43.9, 3.4]]; // what the map shows at first: south-west and north-east corners
 const FILTER_KEY = 'berta-web.sensor-filters';
+const TAB_KEY = 'berta-web.sensor-tab';
 
 export class SensorPicker {
   /**
@@ -44,7 +46,20 @@ export class SensorPicker {
     this.#setUpDrop();
     this.#dropHint();
     // A table built or changed while its tab is hidden draws no rows: draw it again when the tab shows.
-    document.getElementById('tab-sensores').addEventListener('shown.bs.tab', () => this.table.redraw(true));
+    for (const id of ['tab-sensores', 'sensor-tab-list']) {
+      document.getElementById(id).addEventListener('shown.bs.tab', () => this.table.redraw(true));
+    }
+    this.#setUpTabs();
+  }
+
+  /** The tabs "Lista" and "Mapa": the last one used is opened again after a reload. */
+  #setUpTabs() {
+    for (const button of document.querySelectorAll('#sensor-tabs [data-bs-toggle="tab"]')) {
+      button.addEventListener('shown.bs.tab', () => localStorage.setItem(TAB_KEY, button.id));
+      if (button.id === localStorage.getItem(TAB_KEY)) {
+        this.ready.then(() => bootstrap.Tab.getOrCreateInstance(button).show());
+      }
+    }
   }
 
   /** Ticks exactly these sensors (those of this project with a screening). */
@@ -307,8 +322,8 @@ export class SensorPicker {
 
   #dropHint() {
     document.getElementById('drop-hint').textContent = this.readonly
-      ? 'Para calcular con un radar nuevo, crea un proyecto y arrastra a esta lista su screening (versión 2).'
-      : 'Arrastra a esta lista el screening (versión 2) de un radar nuevo para añadirlo al proyecto.';
+      ? 'Para calcular con un radar nuevo, crea un proyecto y arrastra aquí su screening (versión 2).'
+      : 'Arrastra aquí el screening (versión 2) de un radar nuevo para añadirlo al proyecto.';
   }
 
   /** Uploads screenings one after another (a 409 asks before each replacement). */
@@ -412,20 +427,25 @@ export class SensorPicker {
     })();
     this.kinds = new Set(saved.kinds || ['primary', 'secondary', 'modes']);
     this.usages = new Set(saved.usages || ['civil', 'military', 'other']);
-    for (const box of document.querySelectorAll('#sensor-filters input[data-kind], #sensor-filters input[data-usage]')) {
-      const [set, value] = box.dataset.kind ? [this.kinds, box.dataset.kind] : [this.usages, box.dataset.usage];
+    this.nameParts = new Set(saved.names || []); // none: names are not filtered
+    for (const box of document.querySelectorAll('#sensor-filters input[type="checkbox"]')) {
+      const { kind, usage, name } = box.dataset;
+      const [set, value] = kind ? [this.kinds, kind] : usage ? [this.usages, usage] : [this.nameParts, name];
       box.checked = set.has(value);
       box.addEventListener('change', () => {
         box.checked ? set.add(value) : set.delete(value);
-        localStorage.setItem(FILTER_KEY, JSON.stringify({ kinds: [...this.kinds], usages: [...this.usages] }));
+        localStorage.setItem(FILTER_KEY, JSON.stringify({ kinds: [...this.kinds], usages: [...this.usages], names: [...this.nameParts] }));
         this.#applyFilters();
       });
     }
   }
 
-  /** Whether a sensor passes the kind and usage filters (a selected one is shown anyway). */
+  /** Whether a sensor passes every filter (a selected one is shown anyway). */
   #passes(s) {
-    return this.kinds.has(s.kind) && this.usages.has(s.usage_group);
+    const name = s.name.toLowerCase();
+    return this.kinds.has(s.kind) && this.usages.has(s.usage_group)
+      && (!this.nameParts.size || [...this.nameParts].some((part) => name.includes(part)))
+      && (!this.text || name.includes(this.text) || String(s.type).toLowerCase().includes(this.text));
   }
 
   #shown(s) {
@@ -437,14 +457,12 @@ export class SensorPicker {
     this.#applyFilters();
   }
 
-  /** The text filter applies to the table only; kind and usage to the table and the map. */
+  /** Every filter applies to both the table and the map. */
   #applyFilters() {
     if (!this.table) {
       return;
     }
-    const needle = this.text;
-    this.table.setFilter((s) => this.#shown(s)
-      && (!needle || s.name.toLowerCase().includes(needle) || String(s.type).toLowerCase().includes(needle)));
+    this.table.setFilter((s) => this.#shown(s));
     this.#showMarkers();
     this.#count();
   }
@@ -460,17 +478,18 @@ export class SensorPicker {
   #showMarkers() {
     for (const marker of this.markers.values()) {
       const on = marker.sensorNames.some((n) => this.sensors.has(n) && this.#shown(this.sensors.get(n)));
-      if (on && !this.markerLayer.hasLayer(marker)) {
-        marker.addTo(this.markerLayer);
-      } else if (!on && this.markerLayer.hasLayer(marker)) {
-        marker.remove();
+      // Through the group, not marker.remove(): that leaves it in the group, which would never show it again.
+      if (on) {
+        this.markerLayer.addLayer(marker);
+      } else {
+        this.markerLayer.removeLayer(marker);
       }
     }
   }
 
   #refresh() {
     const selected = new Set(this.selected());
-    // A sensor deselected while its kind or usage is filtered out hides now.
+    // A sensor deselected while the filters exclude it hides now.
     const changed = selected.size !== this.selectedNames.size || [...selected].some((n) => !this.selectedNames.has(n));
     this.selectedNames = selected;
     if (changed) {

@@ -237,7 +237,7 @@ listing, the failing calculation with no `.rdb`, `--mono-layout` and the `x-psr`
 Since `c6ea870` (PR #5), running out of memory gives an `E>` line with the cause, PHP errors go to stderr instead of
 stdout, and `BERTA_MEMORY_LIMIT` overrides the 5 GB limit per process. Since `c1bb1e2` (PR #6 and #7): compressed
 caches, `BERTA-MULTI`, levels handed out on demand, and gaps of under 1 m closed (checks O14, W11–W13).
-Last review of the contract: `c1bb1e2` (2026-12-20), checked by running BERTA. Quick check:
+Last review of the contract: `e79e09f` (version 2.2, 2026-12-20; only the version number changed since `c1bb1e2`, checked by running BERTA). Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout

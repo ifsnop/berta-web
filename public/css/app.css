@@ -2,18 +2,15 @@
 
 #map,
 #preview-map {
-  height: 520px;
   border-radius: var(--bs-border-radius);
   background: #dbe9f4; /* sea: there are no map tiles, only the offline land outline */
 }
 
-@media (max-width: 1399.98px) { /* the map goes under the table */
-  #map {
-    height: 380px;
-  }
+#map { /* what is left of the window under the bars, tabs and filters */
+  height: max(520px, calc(100vh - 22rem));
 }
 
-/* Tighter than the Bootstrap theme, so the sensor table fits next to the map. */
+/* Tighter than the Bootstrap theme: more sensors at a glance. */
 #sensor-table .tabulator-cell,
 #sensor-table .tabulator-col-content {
   padding: 0.4rem 0.45rem;

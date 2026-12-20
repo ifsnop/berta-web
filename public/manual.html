@@ -156,8 +156,8 @@
 
         <section id="sensores">
           <h2>Buscar y marcar sensores</h2>
-          <p>En la pestaña «Sensores y cálculo» están la lista, el mapa y, a la derecha, los «Sensores elegidos», que son
-            los que entran en el cálculo.</p>
+          <p>En la pestaña «Sensores y cálculo» están los sensores, en dos pestañas («Lista» y «Mapa»), y, a la derecha, los
+            «Sensores elegidos», que son los que entran en el cálculo. Puedes marcar en una pestaña y seguir en la otra.</p>
           <ul>
             <li><strong>En la lista:</strong> marca la casilla o haz clic en la fila. La casilla de la cabecera marca
               todos los sensores que se ven.</li>
@@ -168,9 +168,15 @@
               <span class="sensor-chip">radar_a <span aria-hidden="true">×</span></span></li>
             <li><strong>Quitar todos:</strong> usa el botón del mismo nombre.</li>
           </ul>
-          <p>Para encontrar un sensor, escribe parte de su nombre o tipo en el filtro, o usa los botones de tipo
-            (primario, secundario, modo S) y uso (civil, militar, otros). Los de tipo y uso también se aplican al mapa y
-            no ocultan los sensores ya marcados.</p>
+          <p>Para encontrar un sensor, escribe parte de su nombre o tipo en el filtro, o usa los botones:</p>
+          <ul>
+            <li><strong>Tipo</strong> (primario, secundario, modo S) y <strong>Uso</strong> (civil, militar, otros):
+              salen los que están activados.</li>
+            <li><strong>Nombre</strong> (ADSB, PSR): desactivados, no filtran. Con ADSB salen solo los sensores con «adsb»
+              en el nombre; con PSR, los que tienen «psr»; con los dos, los que tienen uno u otro.</li>
+          </ul>
+          <p>Todos los filtros se suman y valen para la lista y el mapa. Los sensores ya marcados se ven siempre, aunque no
+            los cumplan.</p>
           <p>Un sensor con «no» en la columna «Scr.» no tiene screening y no se puede marcar.</p>
         </section>
 
@@ -241,7 +247,7 @@
               el tiempo que queda. Puedes cancelarlo. Si un nivel tarda mucho más que los demás, se avisa y no se da el
               tiempo que queda.</li>
             <li><strong>Terminado:</strong> «Descargar ZIP» baja todos los ficheros. «Ver KMZ» muestra la lista, con «ver
-              en el mapa» para cada uno.</li>
+              en el mapa» para cada uno. «Quitar del mapa» limpia la vista previa sin borrar el fichero.</li>
             <li><strong>Fallido o cancelado:</strong> «Relanzar» crea otro trabajo igual, con los
               sensores como estén ahora en el proyecto. Si el proyecto ya no existe, no se puede relanzar.</li>
             <li><strong>Borrar:</strong> elimina el trabajo y sus resultados.</li>

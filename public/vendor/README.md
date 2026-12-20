@@ -19,6 +19,6 @@ provinces; Portugal: regions and districts) from [Natural Earth](https://www.nat
 domain), version 5.2.0, taken as GeoJSON from https://github.com/nvkelso/natural-earth-vector (`geojson/
 ne_10m_land.geojson`, `geojson/ne_10m_admin_0_boundary_lines_land.geojson`,
 `geojson/ne_10m_admin_1_states_provinces_lines.geojson`). Province lines only exist at 1:10m, and the land is 1:10m
-too so they meet the coast. Clipped to 32° W – 14° E, 22° N – 48° N (every real sensor and its range circle: Iberian
-Peninsula, Balearic and Canary Islands, Madeira, the Azores), without the internal lines that are not between two
-provinces (across the sea, coast stubs), and rounded to 0.001° with `php tools/make-basemap.php` (about 320 KB).
+too so they meet the coast. Clipped to 32° W – 45° E, 15° N – 72° N (Europe, North Africa and part of the Middle East;
+every real sensor and its range circle: Iberian Peninsula, Balearic and Canary Islands, Madeira, the Azores), without the internal lines that are not between two
+provinces (across the sea, coast stubs), and rounded to 0.001° with `php tools/make-basemap.php` (about 1.7 MB).

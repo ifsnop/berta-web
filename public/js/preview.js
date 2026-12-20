@@ -28,9 +28,13 @@ function loadJsZip() {
 }
 
 export class KmzPreview {
-  /** @param {L.Map} map */
-  constructor(map) {
+  /**
+   * @param {L.Map} map
+   * @param {function(boolean): void} onChange called with whether a KMZ is on the map, when one is drawn or taken off
+   */
+  constructor(map, onChange) {
     this.map = map;
+    this.onChange = onChange;
     this.layer = null;
     this.legendUrl = null;
     this.control = L.control({ position: 'bottomleft' });
@@ -99,6 +103,7 @@ export class KmzPreview {
     }
 
     this.control.addTo(this.map);
+    this.onChange(true);
     const head = L.DomUtil.create('div', 'd-flex align-items-center gap-2', this.box);
     L.DomUtil.create('strong', 'small', head).textContent = title;
     const close = L.DomUtil.create('button', 'btn-close btn-sm ms-auto', head);
@@ -117,6 +122,7 @@ export class KmzPreview {
     }
   }
 
+  /** Takes the KMZ off the map. The job's file is not touched. */
   clear() {
     if (this.layer) {
       this.layer.remove();
@@ -127,6 +133,7 @@ export class KmzPreview {
       URL.revokeObjectURL(this.legendUrl);
       this.legendUrl = null;
     }
+    this.onChange(false);
   }
 }
 
