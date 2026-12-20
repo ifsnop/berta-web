@@ -74,6 +74,8 @@ proc_close($worker);
 [$code, $jobs] = http('GET', 'api/jobs.php');
 eq([Queue::FINISHED, Queue::FINISHED], array_map(fn ($j) => $j['status']['state'], $jobs), 'both jobs finished');
 eq($sensor['id'], $jobs[0]['job']['id'], 'newest first');
+[$code, $answer] = http('POST', 'api/jobs.php', json_encode($job + ['grouping' => 'level']));
+eq([200, $level['id'], true, Queue::FINISHED], [$code, $answer['id'], $answer['reused'], $answer['state']], 'already calculated: 200 and that job');
 
 $zipNames = function (string $id): array {
     [$code, , $raw, $headers] = http('GET', "api/download.php?id=$id");

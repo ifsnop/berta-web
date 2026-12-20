@@ -127,6 +127,20 @@ final class Berta
         return [$code, $out[0], $out[1]];
     }
 
+    /**
+     * Changes when BERTA's own code or its libraries do. From the files and not from its version number, which stays
+     * the same over many commits.
+     */
+    public function codeFingerprint(): string
+    {
+        $dir = dirname($this->config->string('berta'));
+        $hashes = [];
+        foreach ([...(glob("$dir/*.php") ?: []), "$dir/composer.lock"] as $file) {
+            $hashes[basename($file)] = is_file($file) ? sha1_file($file) : null;
+        }
+        return sha1(json_encode($hashes, JSON_THROW_ON_ERROR));
+    }
+
     /** The text of the last "E>" line of a BERTA log, or null if there is none. */
     public static function lastError(string $log): ?string
     {

@@ -6,7 +6,7 @@ export class CalculationForm {
   /**
    * @param {object} config from api/config.php
    * @param {function(): string} project current project
-   * @param {function(string): void} onQueued called with the new job id
+   * @param {function(object): void} onQueued called with the answer of api/jobs.php (JobList.queued())
    */
   constructor(config, project, onQueued) {
     this.config = config;
@@ -93,9 +93,7 @@ export class CalculationForm {
     this.busy = true;
     this.#update();
     try {
-      const { id } = await api.enqueue(request);
-      notify('Cálculo en cola.', 'success');
-      this.onQueued(id);
+      this.onQueued(await api.enqueue(request));
     } catch (e) {
       notify(`No se ha podido encolar: ${e.message}`);
     } finally {

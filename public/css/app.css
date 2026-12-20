@@ -92,6 +92,12 @@
   overflow-y: auto;
 }
 
+/* The job that already had the result asked for. */
+.job-highlighted {
+  background: var(--bs-info-bg-subtle);
+  box-shadow: inset 4px 0 0 var(--bs-info);
+}
+
 .job-progress {
   height: 0.6rem;
 }

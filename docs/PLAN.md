@@ -308,3 +308,6 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   - Name filter (ADSB, PSR), off by default. The search text now applies to the map too, and no filter or text hides a
     ticked sensor.
   - "Quitar del mapa" in the KMZ preview.
+- The same calculation is not done twice while nothing has changed (owner's request, 2026-12-20; ARCHITECTURE §5.1):
+  `Queue::enqueueOnce()`, `Berta::codeFingerprint()`, `tests/test_reuse.php`. The fingerprint takes 0.3 s with 11 real
+  radars and 2.7 s with all of them.

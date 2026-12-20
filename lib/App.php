@@ -22,7 +22,7 @@ final class App
         $this->paths = new Paths($config);
         $this->berta = new Berta($config);
         $this->sensors = new Sensors($config, $this->berta, $this->paths);
-        $this->queue = new Queue($config, $this->paths, $this->sensors);
+        $this->queue = new Queue($config, $this->paths, $this->sensors, $this->berta);
         $this->projects = new Projects($this->paths, $this->sensors, $this->berta);
         $this->cleanup = new Cleanup($config, $this->paths, $this->queue);
         $this->selections = new Selections($this->paths);

@@ -47,7 +47,7 @@ async function start() {
     selections.projectLoaded();
   };
   const bar = new ProjectBar(showSensors);
-  const form = new CalculationForm(config, () => bar.current, () => jobs.refresh());
+  const form = new CalculationForm(config, () => bar.current, (answer) => jobs.queued(answer));
   jobs.refresh();
   await Promise.all([bar.load(), selections.load()]);
   await showSensors();

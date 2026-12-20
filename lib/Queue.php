@@ -27,18 +27,44 @@ final class Queue
         private readonly Config $config,
         private readonly Paths $paths,
         private readonly Sensors $sensors,
+        private readonly Berta $berta,
     ) {
     }
 
     /**
-     * Validates a request, creates the job with its input snapshot and puts it in the queue.
+     * What the interface asks for: queues the request, unless a job with the same fingerprint (same project, options,
+     * sensor data and BERTA) is already finished, running or queued. Then nothing is calculated again and that job is
+     * the answer. Failed and cancelled jobs do not count.
+     *
+     * @param array<string, mixed> $request see enqueue()
+     * @return array{id: string, reused: bool, state: string, created: string}
+     */
+    public function enqueueOnce(array $request): array
+    {
+        $job = $this->validate($request);
+        $same = $this->sameJob($job['fingerprint']);
+        if (null !== $same) {
+            return $same;
+        }
+        $id = $this->create($job);
+        return ['id' => $id, 'reused' => false, 'state' => self::QUEUED, 'created' => (string) $this->job($id)['created']];
+    }
+
+    /**
+     * Validates a request, creates the job with its input snapshot and puts it in the queue, even if the same
+     * calculation is already done (see enqueueOnce()).
      *
      * @param array<string, mixed> $request {project, sensors[], steps{min,max,step}, mono, multi, cone, grouping}
      * @return string the job id
      */
     public function enqueue(array $request): string
     {
-        $job = $this->validate($request);
+        return $this->create($this->validate($request));
+    }
+
+    /** @param array<string, mixed> $job from validate() */
+    private function create(array $job): string
+    {
         $id = Files::jobId();
         $job = ['id' => $id, 'created' => gmdate('Y-m-d\TH:i:s\Z')] + $job;
 
@@ -60,6 +86,30 @@ final class Queue
         }
         touch($this->paths->queue() . '/' . $id);
         return $id;
+    }
+
+    /**
+     * The job that already has this fingerprint: a finished one if there is any, else one running or queued (unless
+     * it is being cancelled); the newest of each.
+     *
+     * @return array{id: string, reused: bool, state: string, created: string}|null
+     */
+    private function sameJob(string $fingerprint): ?array
+    {
+        $pending = null;
+        foreach ($this->all() as ['job' => $job, 'status' => $status]) {
+            if (($job['fingerprint'] ?? null) !== $fingerprint) { // jobs queued by earlier versions have none
+                continue;
+            }
+            $same = ['id' => $job['id'], 'reused' => true, 'state' => $status['state'], 'created' => $job['created']];
+            if (self::FINISHED === $status['state']) {
+                return $same;
+            }
+            if (in_array($status['state'], [self::QUEUED, self::RUNNING], true) && !$this->isCancelRequested($job['id'])) {
+                $pending ??= $same;
+            }
+        }
+        return $pending;
     }
 
     /** Takes the oldest queued job, or returns null when the queue is empty. */
@@ -216,7 +266,7 @@ final class Queue
 
     /**
      * @param array<string, mixed> $request
-     * @return array<string, mixed> the job, with the chosen sensors' data under '_sensors'
+     * @return array<string, mixed> the job, with its fingerprint, and the chosen sensors' data under '_sensors'
      */
     private function validate(array $request): array
     {
@@ -278,10 +328,37 @@ final class Queue
             throw new InvalidRequest("grouping must be 'level' or 'sensor'");
         }
 
-        return ['project' => $project, 'sensors' => array_keys($chosen),
+        $job = ['project' => $project, 'sensors' => array_keys($chosen),
             'steps' => ['min' => $steps['min'], 'max' => $steps['max'], 'step' => $steps['step']],
-            'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'], 'grouping' => $grouping,
-            '_sensors' => $chosen];
+            'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'], 'grouping' => $grouping];
+        return $job + ['fingerprint' => $this->fingerprint($job, $chosen), '_sensors' => $chosen];
+    }
+
+    /**
+     * Identifies a calculation by everything its result depends on: the request, the content (not the date or path)
+     * of every .rdb and screening, and BERTA's code. The order of the sensors does not matter, nor does the grouping
+     * without single-radar output.
+     *
+     * @param array<string, mixed> $job
+     * @param array<string, array<string, mixed>> $sensors
+     */
+    private function fingerprint(array $job, array $sensors): string
+    {
+        $hashes = []; // by path: x and x-psr share their files
+        $data = [];
+        foreach ($sensors as $name => $sensor) {
+            foreach (['rdb', 'screening'] as $key) {
+                $path = (string) $sensor[$key];
+                $hashes[$path] ??= @sha1_file($path) ?: throw new \RuntimeException("Cannot read $path");
+                $data[$name][] = $hashes[$path];
+            }
+        }
+        ksort($data, SORT_STRING);
+        unset($job['sensors']);
+        if (!$job['mono']) {
+            unset($job['grouping']);
+        }
+        return sha1(json_encode([$job, $data, $this->berta->codeFingerprint()], JSON_THROW_ON_ERROR));
     }
 
     /**

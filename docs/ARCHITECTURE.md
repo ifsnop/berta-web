@@ -62,7 +62,7 @@ berta-web/
     │   ├── queue/<id>          empty marker; id = UTC date + random (order = FIFO)
     │   ├── running/<id>        marker of a job claimed by a worker
     │   └── <id>/
-    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, grouping, date
+    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, grouping, date; fingerprint (§5.1)
     │       ├── status.json     state, current levels and sensors, done/total, ETA, error, PID
     │       ├── input/radar_data.rbk/   snapshot of the sensors used (see §4.3)
     │       ├── log.txt         BERTA's stderr
@@ -140,6 +140,13 @@ reused.
 
 1. `POST api/jobs.php` validates the request, creates `jobs/<id>/` with `job.json`, `status.json` and
    the snapshot, and finally the `queue/<id>` marker.
+   **Nothing is calculated twice** (owner's request, 2026-12-20): `job.json` has a fingerprint of everything the
+   result depends on: the request (project, sensors in any order, levels, options; the grouping only with `-1`), the
+   **content** of each `.rdb` and screening, and BERTA's code (its `.php` files and `composer.lock`). If a finished
+   job has the same one, the API answers 200 with that job (`reused: true`) instead of 201 with a new one, and the
+   interface shows it in the list; so it does with a job that is running or queued. Failed, cancelled and deleted
+   jobs do not count, nor do jobs queued before there were fingerprints. `bin/enqueue.php` does the same. To
+   calculate again anyway, delete the job first.
 2. The worker takes the oldest marker, moves it to `running/` and starts BERTA with `proc_open` and an **array** of
    arguments (no shell), in its own process group, with the job directory as the current directory and the
    default `BERTA_JIT`.

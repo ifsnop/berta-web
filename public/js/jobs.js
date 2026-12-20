@@ -29,6 +29,7 @@ export class JobList {
     this.onPreview = onPreview;
     this.list = document.getElementById('jobs-list');
     this.expanded = new Set();
+    this.highlighted = null; // id of the job to point out
     this.timer = null;
   }
 
@@ -51,6 +52,37 @@ export class JobList {
     this.timer = setTimeout(() => this.refresh(), active ? this.pollMs : IDLE_POLL_MS);
   }
 
+  /**
+   * Tells the user what came of asking for a calculation. If nothing has changed since the same one was done (or
+   * queued), the server answers with that job instead of a new one: it is shown in the list.
+   *
+   * @param {{id: string, reused: boolean, state: string, created: string}} answer from api/jobs.php
+   */
+  async queued({ id, reused, state, created }) {
+    if (!reused) {
+      notify('Cálculo en cola.', 'success');
+      this.refresh();
+      return;
+    }
+    const date = dateFormat.format(new Date(created));
+    notify({
+      finished: `Ya está calculado y nada ha cambiado: es el trabajo del ${date}.`,
+      running: `Ese mismo cálculo ya está en marcha: es el trabajo del ${date}.`,
+      queued: `Ese mismo cálculo ya está en cola: es el trabajo del ${date}.`,
+    }[state], 'info');
+    this.highlighted = id;
+    const tab = document.getElementById('tab-trabajos');
+    const shown = tab.classList.contains('active') ? null
+      : new Promise((resolve) => { tab.addEventListener('shown.bs.tab', resolve, { once: true }); });
+    bootstrap.Tab.getOrCreateInstance(tab).show();
+    await Promise.all([shown, this.refresh()]);
+    this.list.querySelector('.job-highlighted')?.scrollIntoView({ block: 'nearest' });
+    setTimeout(() => {
+      this.highlighted = null;
+      this.list.querySelector('.job-highlighted')?.classList.remove('job-highlighted');
+    }, 8000);
+  }
+
   #render(jobs) {
     this.list.replaceChildren();
     if (!jobs.length) {
@@ -68,7 +100,7 @@ export class JobList {
 
   #item(job, status) {
     const state = STATES[status.state] || { label: status.state, badge: 'secondary' };
-    const item = el('div', 'list-group-item');
+    const item = el('div', `list-group-item${job.id === this.highlighted ? ' job-highlighted' : ''}`);
     const head = el('div', 'd-flex flex-wrap align-items-center gap-2');
     head.append(
       el('span', `badge text-bg-${state.badge}`, state.label),
@@ -190,8 +222,7 @@ export class JobList {
     if (status.state === 'failed' || status.state === 'cancelled') {
       button('Relanzar', 'outline-primary', async () => {
         const { project, sensors, steps, mono, multi, cone, grouping } = job;
-        await api.enqueue({ project, sensors, steps, mono, multi, cone, grouping });
-        notify('Cálculo en cola.', 'success');
+        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, grouping }));
       });
     }
     if (status.state === 'finished' || status.state === 'failed' || status.state === 'cancelled') {

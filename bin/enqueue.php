@@ -3,6 +3,7 @@
 //
 //   php bin/enqueue.php -r "barajas paracuellos1" -s 100,140,20 -2 [-1] [-c] [-g level|sensor] [-p SASSC] [--no-wait]
 //
+// If the same calculation is already done (or queued, or running) and nothing has changed, that job is used.
 // Exit code: 0 if the job finished, 1 otherwise (or with --no-wait, 0 once it is queued).
 
 declare(strict_types=1);
@@ -31,12 +32,12 @@ $request = [
 ];
 
 try {
-    $id = $app->queue->enqueue($request);
+    ['id' => $id, 'reused' => $reused] = $app->queue->enqueueOnce($request);
 } catch (InvalidRequest $e) {
     fwrite(STDERR, 'Rejected: ' . $e->getMessage() . "\n");
     exit(1);
 }
-echo "queued $id\n";
+echo $reused ? "nothing has changed, using job $id\n" : "queued $id\n";
 if (isset($options['no-wait'])) {
     exit(0);
 }
