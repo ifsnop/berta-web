@@ -96,7 +96,7 @@
                 <tr><td><span class="badge text-bg-light border">SASSC</span></td>
                   <td>El sensor oficial, sin cambios.</td></tr>
                 <tr><td><span class="badge text-bg-warning">modificado</span></td>
-                  <td>Un sensor de SASSC con el alcance cambiado en este proyecto.</td></tr>
+                  <td>Un sensor de SASSC cambiado en este proyecto (alcance, cono, tipo, uso o filtros).</td></tr>
                 <tr><td><span class="badge text-bg-info">subido</span></td>
                   <td>Un sensor creado en este proyecto a partir de un fichero de screening.</td></tr>
               </tbody>
@@ -127,6 +127,20 @@
           <p>Si era un sensor de SASSC, pasa a «modificado» y el alcance nuevo se ve en negrita. Al pasar el ratón por
             encima aparece el alcance original. El screening (el perfil de obstáculos alrededor del radar) no cambia.</p>
 
+          <h3>Cambiar el cono, el tipo o el uso de un sensor</h3>
+          <p>En un proyecto, el botón <strong>✎</strong> al final de la fila abre una ventana con todo lo que se puede cambiar
+            del sensor. Es útil sobre todo para los radares nuevos.</p>
+          <ul>
+            <li><strong>Alcance</strong>, en millas náuticas: lo mismo que con el doble clic.</li>
+            <li><strong>Cono de silencio</strong>: el ángulo desde la vertical, de 0 a 90 grados. Solo cuenta si el cálculo
+              resta el cono. Con 90 no queda cobertura.</li>
+            <li><strong>Tipo</strong>: modo S, secundario, primario, o primario junto con uno de los otros. Con primario
+              aparece además el sensor <code>radar_a-psr</code>, con su propio alcance y su propio cono; sin él, desaparece.</li>
+            <li><strong>Uso</strong>: civil, militar o simulado.</li>
+          </ul>
+          <p>El tipo y el uso deciden con qué botones de filtro sale el sensor. El secundario y el primario de un mismo radar
+            los comparten. Un sensor de SASSC se copia al proyecto al guardar, como al cambiar su alcance.</p>
+
           <h3>Añadir un radar nuevo</h3>
           <ol>
             <li>Elige un proyecto.</li>
@@ -134,16 +148,17 @@
               screening <strong>versión 2</strong>.</li>
             <li>El sensor aparece en la lista como «subido» y queda marcado para el cálculo.</li>
           </ol>
-          <p>El nombre, la posición y el alcance salen del propio fichero. Ten en cuenta:</p>
+          <p>El nombre, la posición y el alcance salen del propio fichero. El resto no viene en él: el sensor se crea como modo
+            S, civil en ruta y con un cono de 45 grados. Cámbialo con ✎ si no es así. Ten en cuenta:</p>
           <ul>
             <li>Si el nombre coincide con un sensor de SASSC, en este proyecto se usa el tuyo en su lugar.</li>
             <li>Si coincide con un sensor propio del proyecto, la aplicación pregunta antes de sustituirlo.</li>
           </ul>
 
           <h3>Deshacer cambios</h3>
-          <p>Los sensores «modificado» y «subido» tienen dos botones al final de su fila:</p>
+          <p>Los sensores «modificado» y «subido» tienen otros dos botones al final de su fila, junto a ✎:</p>
           <ul>
-            <li><strong>✎ Renombrar.</strong> Si el sensor sustituía a uno de SASSC, el original vuelve a aparecer.</li>
+            <li><strong>Aa Renombrar.</strong> Si el sensor sustituía a uno de SASSC, el original vuelve a aparecer.</li>
             <li><strong>↺ Volver al de SASSC</strong>, si sustituye a uno oficial, o <strong>✕ Borrar</strong>, si solo
               existe en el proyecto.</li>
           </ul>
@@ -151,8 +166,8 @@
 
           <h3>Si cambian los datos oficiales</h3>
           <p>Cuando se actualiza SASSC, los proyectos ven los datos nuevos de los sensores que no han cambiado. Un sensor
-            «modificado» conserva la definición que tenía al cambiarlo; para recoger la nueva, pulsa ↺ y vuelve a poner
-            tu alcance.</p>
+            «modificado» conserva la definición que tenía al cambiarlo; para recoger la nueva, pulsa ↺ y vuelve a hacer
+            tus cambios.</p>
         </section>
 
         <section id="sensores">
@@ -169,6 +184,8 @@
               <span class="sensor-chip">radar_a <span aria-hidden="true">×</span></span></li>
             <li><strong>Quitar todos:</strong> usa el botón del mismo nombre.</li>
           </ul>
+          <p>En la lista van primero los sensores marcados y después los demás, cada grupo por orden alfabético. Si ordenas por
+            otra columna, los marcados siguen primero.</p>
           <p>Para encontrar un sensor, escribe parte de su nombre o tipo en el filtro, o usa los botones:</p>
           <ul>
             <li><strong>Tipo</strong> (primario, secundario, modo S) y <strong>Uso</strong> (civil, militar, otros):
@@ -180,7 +197,8 @@
               deja el botón en «Sin ADSB»: «Modo S» no sirve, porque los ADS-B son de ese tipo, igual que muchos
               radares.</li>
           </ul>
-          <p>Todos los filtros se suman y valen para la lista y el mapa. Los sensores ya marcados se ven siempre, aunque no
+          <p>Todos los filtros se suman y valen para la lista y el mapa. Un radar y su ADS-B suelen compartir el punto del mapa:
+            si ocultas uno, el punto sigue por el otro, pero solo muestra el nombre del que se ve. Los sensores ya marcados se ven siempre, aunque no
             los cumplan.</p>
           <p>El botón <strong>Marcados</strong> cambia con cada clic: «Solo marcados» deja ver solo los sensores marcados;
             «Sin marcar», solo los que no lo están (con los demás filtros), y si marcas uno, desaparece de la lista; «Todos»

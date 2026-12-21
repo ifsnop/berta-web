@@ -12,6 +12,9 @@ final class Rdb
 {
     public const SECONDARY_RANGE = 'secondaryMaximumRange';
     public const PRIMARY_RANGE = 'primaryMaximumRange';
+    public const SECONDARY_CONE = 'secondaryConeOfSilence';
+    public const PRIMARY_CONE = 'primaryConeOfSilence';
+    public const TYPE = 'radarType';
     public const SCREENING = 'screening';
     public const USAGE = 'usage';
 
@@ -33,7 +36,17 @@ final class Rdb
             $content, 1);
     }
 
-    /** A range in NM as the .rdb writes it: "250", or "62.5". */
+    /** As set(), but a line the .rdb does not have is added at the end. */
+    public static function put(string $content, string $key, string $value): string
+    {
+        if (null !== self::get($content, $key)) {
+            return self::set($content, $key, $value);
+        }
+        $content .= '' === $content || str_ends_with($content, "\n") ? '' : "\n";
+        return self::set($content . "$key: \"\"\n", $key, $value);
+    }
+
+    /** A range in NM, or an angle in degrees, as the .rdb writes it: "250", or "62.5". */
     public static function formatRange(float $nm): string
     {
         return floor($nm) === $nm ? (string) (int) $nm : rtrim(rtrim(sprintf('%.3f', $nm), '0'), '.');

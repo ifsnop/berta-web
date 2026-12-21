@@ -90,6 +90,7 @@ and hides the SASSC one. The `SASSC` pseudo-project (read-only) shows only the S
 |---|---|
 | Change the range of a SASSC sensor | Copies its `.rdb` to `sensors/<name>.rdb`, sets the new range in the copy and its `screening:` line to the SASSC screening's absolute path. **The screening is not copied**: a screening is not the user's to change, unlike an `.rdb` (owner's decision, 2026-12-16). Hides the original. |
 | Change the range of a project sensor | Rewrites its `.rdb`. |
+| Change the cone of silence, type or usage | As the range, for SASSC and project sensors, alone or together (`Projects::editSensor()`; owner's request, 2026-12-21, above all for uploaded sensors, whose `.rdb` BERTA writes as Mode S, 45°, civil en-route). Only those lines change. Cone 0 to 90 degrees from the vertical; type and usage, one of the values SASSC uses (`Projects::TYPES`, `USAGES`). A type with a primary makes `x-psr` appear; without it `x-psr` goes, and its filters stay on disk until the primary is back or the sensor is deleted. |
 | Upload a v2 screening | BERTA validates it and generates the `.rdb`. The name comes from the screening's `Site` field. If it matches a SASSC sensor, it hides it. If it matches a project sensor, the interface asks for confirmation before replacing it. |
 | Rename a project sensor | Renames the `.rdb`; for an uploaded sensor, also its `.scr` and the `screening:` line (a SASSC screening stays where it is). If it was hiding a SASSC sensor, the original shows again. |
 | Delete / reset a project sensor | Deletes its files. If it was hiding a SASSC sensor, the original comes back. |
@@ -98,7 +99,9 @@ and hides the SASSC one. The `SASSC` pseudo-project (read-only) shows only the S
 | Add or change a filter of a project sensor | BERTA checks it first (§6): a malformed filter writes nothing (422 with BERTA's `línea N: …`). Written atomically; a rename unlinks the old name. |
 | Rename / delete a project sensor with filters | Its filters (`<base>.filter*` and `<base>-psr.filter*`) are renamed or deleted with its `.rdb`. A separate `x-psr.rdb`'s filters are its own. |
 
-The range is `secondaryMaximumRange` and, for radars with a primary, also `primaryMaximumRange` (in NM).
+The range is `secondaryMaximumRange` and, for radars with a primary, also `primaryMaximumRange` (in NM). The cone is
+`secondaryConeOfSilence`, and `primaryConeOfSilence` for the `x-psr` BERTA makes from `x.rdb` (an `x-psr.rdb` of its own
+uses the primary range but the secondary cone). `radarType` and `usage` are shared by `x` and `x-psr`.
 `project.json` stores each sensor's origin (`sassc` with the original range, or `uploaded`) to show it in the table.
 
 **Filters.** A sensor may have coverage filters: files next to its `.rdb`, `<sensor>.filter` or
@@ -235,7 +238,7 @@ All responses are JSON (except downloads). Errors carry `{"error": "..."}` and a
 | `POST api/filters.php?p=&s=` | Add `{label, text \| sectors}`: 201 with the sensor list; 409 if it exists; 422 with BERTA's message if malformed. A SASSC sensor is copied into the project first. |
 | `PUT  api/filters.php?p=&s=` | Replace `{label, text \| sectors, old_label?}` (`old_label`: rename it). Answers with the sensor list. |
 | `DELETE api/filters.php?p=&s=&label=` | Delete. Answers with the sensor list. |
-| `PATCH api/sensors.php?p=&s=` | `{range_nm}` changes the range (a SASSC sensor is copied into the project first); `{name}` renames a project sensor's `.rdb`. Answers with the new sensor list. |
+| `PATCH api/sensors.php?p=&s=` | `{range_nm?, cone_deg?, type?, usage?}` changes the sensor (a SASSC one is copied into the project first; one wrong value and nothing is written); `{name}` renames a project sensor's `.rdb`. Answers with the new sensor list. |
 | `DELETE api/sensors.php?p=&s=` | Delete a project sensor (a SASSC one it hid shows again). Answers with the new sensor list. |
 | `POST api/sensors.php?p=[&replace=1]` (multipart, field `screening`) | Upload a v2 screening: 201 `{name, hides, replaced, sensors}`; 409 `{error, name}` if the project has that sensor (repeat with `replace=1`); 422 with BERTA's message if it rejects the file; 413 if too large. |
 | `GET  api/jobs.php` | List and state of the jobs. |
@@ -276,8 +279,10 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    last is kept in `localStorage`. Sensors can also be ticked from the map, which opens on the Iberian Peninsula (owner's request, 2026-12-20; the islands are a zoom
    away) and then keeps the user's view. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
    Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range is
-   edited in the table with a double click (a single click ticks the row); renaming and deleting are buttons on the
-   project's own sensors. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**
+   edited in the table with a double click (a single click ticks the row); ✎ opens a dialog with the range, the cone,
+   the type and the usage; renaming (Aa) and deleting are buttons on the project's own sensors.
+   **The ticked sensors come first, then the rest**, each part by name (owner's request, 2026-12-21): still one table,
+   sorted again on each change of ticks; sorting by another column keeps the ticked ones first. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**
    (or chosen with "Subir screening") is added to the project and ticked; in SASSC a drop is refused with a message,
    since screenings go into a project.
    Filters by kind (Primario, Secundario, Modo S), usage (Civil, Militar, Otros) and name (ADSB, PSR; off by
@@ -287,7 +292,8 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    name contains it. A **Marcados** button (owner's request, 2026-12-21) cycles "Todos" → "Solo marcados" (only the
    ticked sensors, whatever the other filters say) → "Sin marcar" (only the unticked ones that pass the other filters;
    the one case where a ticked sensor hides) → "Todos"; it is not kept, as the ticks are not. The other filters are
-   kept in `localStorage`. They and the search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
+   kept in `localStorage`. On the map, a marker shared by several sensors (34 of the 94 real positions have a radar and
+   its ADS-B) shows while one of them is shown, and its tooltip and popup name only those. They and the search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
    filters and the text (owner's decision, 2026-12-20), and hides when deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
    `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the

@@ -1,8 +1,9 @@
 <?php
 // GET    api/sensors.php?p=<project>            → the project's effective sensors, each with its filters
 //                                                 [{name, label, error, sectors}]
-// PATCH  api/sensors.php?p=&s=<sensor>          → {range_nm} change the range (a SASSC sensor is copied into the
-//                                                 project first) or {name} rename a project sensor's .rdb
+// PATCH  api/sensors.php?p=&s=<sensor>          → {range_nm?, cone_deg?, type?, usage?} change the sensor (a SASSC
+//                                                 one is copied into the project first) or {name} rename a project
+//                                                 sensor's .rdb
 // DELETE api/sensors.php?p=&s=<sensor>          → delete a project sensor (the SASSC one it hid shows again)
 // POST   api/sensors.php?p=[&replace=1]         → multipart field 'screening': add a sensor from a v2 screening
 //                                                 → 201 {name, hides, replaced, sensors}; 409 {error, name} if the
@@ -28,15 +29,10 @@ handle([
         $project = param('p');
         $sensor = param('s');
         $body = jsonBody();
-        if (array_key_exists('range_nm', $body)) {
-            if (!is_int($body['range_nm']) && !is_float($body['range_nm'])) {
-                throw new InvalidRequest('range_nm must be a number');
-            }
-            $app->projects->setRange($project, $sensor, (float) $body['range_nm']);
-        } elseif (null !== ($name = stringField($body, 'name'))) {
+        if (['name'] === array_keys($body) && null !== ($name = stringField($body, 'name'))) {
             $app->projects->renameSensor($project, $sensor, $name);
         } else {
-            throw new InvalidRequest('Give range_nm or name');
+            $app->projects->editSensor($project, $sensor, $body);
         }
         return sensorList($app, $project);
     },

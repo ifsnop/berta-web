@@ -50,7 +50,8 @@ export const api = {
   updateProject: (project, name, description) => request('PATCH', `projects.php?p=${encodeURIComponent(project)}`, { name, description }),
   resetProject: (project) => request('POST', `projects.php?p=${encodeURIComponent(project)}&action=reset`),
   deleteProject: (project) => request('DELETE', `projects.php?p=${encodeURIComponent(project)}`),
-  setRange: (project, sensor, rangeNm) => request('PATCH', sensorPath(project, sensor), { range_nm: rangeNm }),
+  /** @param {{range_nm?: number, cone_deg?: number, type?: string, usage?: string}} changes */
+  editSensor: (project, sensor, changes) => request('PATCH', sensorPath(project, sensor), changes),
   renameSensor: (project, sensor, name) => request('PATCH', sensorPath(project, sensor), { name }),
   uploadScreening: (project, file, replace = false) => {
     const form = new FormData();

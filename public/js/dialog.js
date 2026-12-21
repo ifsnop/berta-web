@@ -1,4 +1,4 @@
-// Bootstrap modals that return a promise: confirmation, or one text field.
+// Bootstrap modals that return a promise: a confirmation, or a few fields (text, number or a list of options).
 
 let modal = null;
 
@@ -34,7 +34,9 @@ function build() {
  * @param {string} options.title
  * @param {string} [options.message] plain text above the fields
  * @param {string[]} [options.items] plain-text lines shown as a scrollable list under the message
- * @param {{name: string, label: string, value?: string, help?: string, pattern?: string, required?: boolean}[]} [options.fields]
+ * @param {{name: string, label: string, value?: string, help?: string, required?: boolean, type?: string,
+ *   attributes?: Object<string, string>, options?: {value: string, label: string}[]}[]} [options.fields] with options, a
+ *   drop-down; otherwise an input of that type (text), with those attributes (min, max, step)
  * @param {string} options.confirm text of the main button
  * @param {string} [options.dismiss] text of the button that closes without doing anything
  * @param {boolean} [options.danger] red main button
@@ -76,9 +78,17 @@ export function dialog({ title, message = '', items = [], fields = [], confirm, 
     label.className = 'form-label';
     label.htmlFor = id;
     label.textContent = f.label;
-    const input = document.createElement('input');
-    input.className = 'form-control';
+    const input = document.createElement(f.options ? 'select' : 'input');
+    input.className = f.options ? 'form-select' : 'form-control';
     input.id = id;
+    if (f.options) {
+      input.append(...f.options.map((o) => new Option(o.label, o.value)));
+    } else {
+      input.type = f.type || 'text';
+    }
+    for (const [name, value] of Object.entries(f.attributes || {})) {
+      input.setAttribute(name, value);
+    }
     input.value = f.value || '';
     input.autocomplete = 'off';
     if (f.required) {
@@ -112,7 +122,11 @@ export function dialog({ title, message = '', items = [], fields = [], confirm, 
       answer = fields.length ? values() : true;
       instance.hide();
     };
-    const onShown = () => (fields.length ? inputs[fields[0].name].select() : submit.focus());
+    const onShown = () => {
+      const first = fields.length ? inputs[fields[0].name] : submit;
+      first.focus();
+      first.select?.();
+    };
     const onHidden = () => {
       form.removeEventListener('submit', onSubmit);
       root.removeEventListener('shown.bs.modal', onShown);

@@ -20,6 +20,11 @@ namespace BertaWeb;
 final class Projects
 {
     public const MAX_RANGE_NM = 500;
+    /** From the vertical: 0 removes nothing, and with 90 nothing is left when the cone is subtracted. */
+    public const MAX_CONE_DEG = 90;
+    /** What a radarType and a usage may be set to: the values SASSC uses. */
+    public const TYPES = ['ModeS', 'secondary', 'primary', 'primary/ModeS', 'primary/secondary'];
+    public const USAGES = ['civil en-route', 'civil approach', 'civil', 'military', 'simulated'];
     public const FILTER_LABEL_PATTERN = '/^[A-Za-z0-9_-]*$/D'; // empty: the plain <sensor>.filter
     public const MAX_FILTER_BYTES = 65536;
 
@@ -115,28 +120,74 @@ final class Projects
         });
     }
 
-    /**
-     * Changes a sensor's range. A SASSC sensor's .rdb is first copied into the project, with its screening line set
-     * to the SASSC screening's absolute path (the screening is not copied); then only the range line changes:
-     * primaryMaximumRange for x-psr, secondaryMaximumRange for the rest.
-     */
+    /** Changes a sensor's range (editSensor). */
     public function setRange(string $project, string $sensor, float $rangeNm): void
     {
+        $this->editSensor($project, $sensor, ['range_nm' => $rangeNm]);
+    }
+
+    /**
+     * Changes what the user may of a sensor's .rdb: any of its range, cone of silence, type and usage. Everything is
+     * checked before anything is written. A SASSC sensor's .rdb is first copied into the project, with its screening
+     * line set to the SASSC screening's absolute path (the screening is not copied); then only those lines change.
+     *
+     * x and its primary x-psr come from one .rdb: each has its own range and cone (the primary* lines for x-psr), and
+     * they share the type and the usage. A type without a primary leaves the .rdb without x-psr; its filters stay on
+     * disk and count again if the primary comes back.
+     *
+     * @param array<string, mixed> $changes range_nm, cone_deg, type (TYPES), usage (USAGES)
+     */
+    public function editSensor(string $project, string $sensor, array $changes): void
+    {
         $this->requireProject($project);
-        if (!($rangeNm > 0 && $rangeNm <= self::MAX_RANGE_NM)) {
+        if ([] === $changes || [] !== array_diff(array_keys($changes), ['range_nm', 'cone_deg', 'type', 'usage'])) {
+            throw new InvalidRequest('Give range_nm, cone_deg, type or usage');
+        }
+        foreach (['range_nm', 'cone_deg'] as $key) {
+            if (isset($changes[$key]) && !is_int($changes[$key]) && !is_float($changes[$key])) {
+                throw new InvalidRequest("$key must be a number");
+            }
+        }
+        if (array_key_exists('range_nm', $changes) && !($changes['range_nm'] > 0 && $changes['range_nm'] <= self::MAX_RANGE_NM)) {
             throw new InvalidRequest('The range must be more than 0 and at most ' . self::MAX_RANGE_NM . ' NM');
+        }
+        if (array_key_exists('cone_deg', $changes)
+            && (null === $changes['cone_deg'] || !($changes['cone_deg'] >= 0 && $changes['cone_deg'] <= self::MAX_CONE_DEG))) {
+            throw new InvalidRequest('The cone of silence must be between 0 and ' . self::MAX_CONE_DEG . ' degrees');
+        }
+        foreach (['type' => self::TYPES, 'usage' => self::USAGES] as $key => $values) {
+            if (array_key_exists($key, $changes) && !in_array($changes[$key], $values, true)) {
+                throw new InvalidRequest("$key must be one of: " . implode(', ', $values));
+            }
         }
         $data = $this->sensor($project, $sensor);
         $base = (string) $data['base'];
-        $dir = $this->paths->project($project) . '/sensors';
-        $key = $data['psr'] ? Rdb::PRIMARY_RANGE : Rdb::SECONDARY_RANGE;
-
+        $lines = [];
+        if (isset($changes['range_nm'])) {
+            $lines[$data['psr'] ? Rdb::PRIMARY_RANGE : Rdb::SECONDARY_RANGE] = Rdb::formatRange((float) $changes['range_nm']);
+        }
+        if (isset($changes['cone_deg'])) {
+            // BERTA takes the primary's cone only for the x-psr it makes from x.rdb: an x-psr.rdb uses the secondary's.
+            $lines[$sensor === "$base-psr" ? Rdb::PRIMARY_CONE : Rdb::SECONDARY_CONE] = Rdb::formatRange((float) $changes['cone_deg']);
+        }
+        if (isset($changes['type'])) {
+            $lines[Rdb::TYPE] = $changes['type'];
+        }
+        if (isset($changes['usage'])) {
+            $lines[Rdb::USAGE] = $changes['usage'];
+        }
+        $change = static function (string $rdb) use ($lines): string {
+            foreach ($lines as $key => $value) {
+                $rdb = Rdb::put($rdb, $key, $value);
+            }
+            return $rdb;
+        };
         if ('sassc' === $data['origin']) {
-            $this->copyFromSassc($project, $data, fn (string $rdb): string => Rdb::set($rdb, $key, Rdb::formatRange($rangeNm)));
+            $this->copyFromSassc($project, $data, $change);
             return;
         }
-        $path = "$dir/$base.rdb";
-        Files::writeAtomic($path, Rdb::set($this->read($path), $key, Rdb::formatRange($rangeNm)));
+        $path = $this->paths->project($project) . "/sensors/$base.rdb";
+        Files::writeAtomic($path, $change($this->read($path)));
         $this->changeMeta($project, static fn (array $meta): array => $meta);
     }
 
@@ -316,11 +367,22 @@ final class Projects
      */
     private function filtersOfBase(string $project, string $base): array
     {
-        $out = [];
+        $out = $own = [];
         foreach ($this->sensors->forProject($project) as $name => $sensor) {
             if ($sensor['base'] === $base && 'sassc' !== $sensor['origin']) {
                 foreach ($sensor['filtros'] ?? [] as $filter) {
                     $out[] = [(string) $name, (string) $filter['nombre']];
+                }
+                $own[$name] = true;
+            }
+        }
+        // Filters of a primary the .rdb no longer has (its type was changed): still this .rdb's.
+        $psr = "$base-psr";
+        $dir = $this->paths->project($project) . '/sensors';
+        if (!isset($own[$psr]) && !file_exists("$dir/$psr.rdb")) {
+            foreach (scandir($dir) ?: [] as $file) {
+                if (1 === preg_match('/^' . preg_quote($psr, '/') . '\.filter(-[A-Za-z0-9_-]+)?$/D', $file)) {
+                    $out[] = [$psr, $file];
                 }
             }
         }

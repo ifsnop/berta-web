@@ -299,6 +299,9 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - A "Marcados" filter button: all, only the ticked sensors, only the unticked ones (owner's request, 2026-12-21).
 - "Nivel primero en el nombre" (BERTA `7d60f93`, `--level-first`; its `docs/berta-web-level-first-plan.md`), ticked by
   default; in the fingerprint; `bin/enqueue.php --no-level-first`.
+- Edit a sensor's cone of silence, type and usage in a project, besides its range (✎; `Projects::editSensor()`,
+  `tests/test_edit_sensor.php`); ticked sensors first in the table; and the map no longer names the sensors the filters
+  hide when they share a position with one that shows (owner's requests, 2026-12-21).
 
 ## Conventions
 

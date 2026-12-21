@@ -1,8 +1,11 @@
 // Sensor table (Tabulator) and map (Leaflet). The table's selection is the single source of truth: the map shows
 // it and changes it through the table, and the "Sensores elegidos" panel (selections.js) through setSelected() and
 // deselect(). In a project (not SASSC) the range is edited in the table (double click: a single click selects the
-// row), the project's own sensors can be renamed or deleted, and a v2 screening dropped on the sensor card (or
-// chosen with "Subir screening") is added to the project and ticked.
+// row); the ✎ button edits the range, the cone of silence, the type and the usage; the project's own sensors can be
+// renamed or deleted; and a v2 screening dropped on the sensor card (or chosen with "Subir screening") is added to
+// the project and ticked.
+//
+// The ticked sensors come first in the table, then the rest, each part by name (or by the column the user sorts by).
 //
 // The table and the map are two tabs of the sensor card ("Lista" and "Mapa"), under the same filters: kind (primary,
 // secondary, Mode S), usage (civil, military, other), name ("adsb", "psr": each button goes from off to "only those
@@ -24,6 +27,22 @@ const PENINSULA = [[35.9, -9.6], [43.9, 3.4]]; // what the map shows at first: s
 const FILTER_KEY = 'berta-web.sensor-filters';
 const TAB_KEY = 'berta-web.sensor-tab';
 
+/** What a sensor's type and usage may be changed to: Projects::TYPES and USAGES (lib/Projects.php). */
+const TYPES = [
+  { value: 'ModeS', label: 'Modo S' },
+  { value: 'secondary', label: 'Secundario' },
+  { value: 'primary', label: 'Primario' },
+  { value: 'primary/ModeS', label: 'Primario y modo S' },
+  { value: 'primary/secondary', label: 'Primario y secundario' },
+];
+const USAGES = [
+  { value: 'civil en-route', label: 'Civil, en ruta' },
+  { value: 'civil approach', label: 'Civil, aproximación' },
+  { value: 'civil', label: 'Civil' },
+  { value: 'military', label: 'Militar' },
+  { value: 'simulated', label: 'Simulado' },
+];
+
 export class SensorPicker {
   /**
    * @param {function(string[], Object<string, string>): void} onChange called with the selected sensor names and the
@@ -36,10 +55,10 @@ export class SensorPicker {
     this.sensors = new Map();
     this.filterOf = new Map(); // sensor → the filter chosen for it (file name)
     this.markers = new Map(); // position key → circle marker
-    this.ready = this.#createTable();
-    this.#createMap();
     this.text = '';
     this.selectedNames = new Set();
+    this.ready = this.#createTable();
+    this.#createMap();
     this.#setUpFilters();
     document.getElementById('sensor-filter').addEventListener('input', (e) => this.#filter(e.target.value));
     document.getElementById('sensor-clear').addEventListener('click', () => this.table.deselectRow());
@@ -209,6 +228,14 @@ export class SensorPicker {
   }
 
   #createTable() {
+    // Ticked sensors first, whatever the column and the direction (which reverses the sorter's answer); equals by name.
+    const tickedFirst = (compare) => (a, b, rowA, rowB, column, dir) => {
+      const [x, y] = [rowA.getData().name, rowB.getData().name];
+      const sign = dir === 'desc' ? -1 : 1;
+      return sign * (this.selectedNames.has(y) - this.selectedNames.has(x)) || compare(a, b) || sign * x.localeCompare(y);
+    };
+    const byText = tickedFirst((a, b) => String(a ?? '').localeCompare(String(b ?? '')));
+    const byNumber = tickedFirst((a, b) => a - b);
     return new Promise((resolve) => {
       this.table = new Tabulator('#sensor-table', {
         data: [],
@@ -228,9 +255,10 @@ export class SensorPicker {
         columns: [
           { formatter: 'rowSelection', titleFormatter: 'rowSelection', hozAlign: 'center', headerSort: false, width: 44,
             titleFormatterParams: { rowRange: 'active' } }, // select all = the rows the filters show, not hidden ones
-          { title: 'Nombre', field: 'name', minWidth: 120, widthGrow: 2 },
-          { title: 'Tipo', field: 'type', minWidth: 80 },
-          { title: 'NM', field: 'range_nm', hozAlign: 'right', width: 76,
+          { title: 'Nombre', field: 'name', minWidth: 120, widthGrow: 2, sorter: byText },
+          { title: 'Tipo', field: 'type', minWidth: 80, sorter: byText,
+            tooltip: (e, cell) => `Tipo: ${cell.getValue()}. Uso: ${usageLabel(cell.getRow().getData().usage)}` },
+          { title: 'NM', field: 'range_nm', hozAlign: 'right', width: 76, sorter: byNumber,
             headerTooltip: 'Alcance en millas náuticas. En un proyecto, doble clic para cambiarlo.',
             editor: 'number', editorParams: { min: 1, max: 500, step: 1, selectContents: true },
             editable: (cell) => this.#canEditRange(cell.getRow().getData()),
@@ -256,9 +284,9 @@ export class SensorPicker {
           { title: 'Filtro', field: 'filters', minWidth: 130, headerSort: false, cssClass: 'filter-cell',
             headerTooltip: 'Filtro de cobertura para el cálculo: quita sectores de la cobertura del sensor. Uno por sensor.',
             formatter: (cell) => this.#filterCell(cell.getRow().getData()) },
-          { title: 'Origen', field: 'origin', width: 116, headerTooltip: 'De dónde sale el sensor en este proyecto',
+          { title: 'Origen', field: 'origin', width: 116, sorter: byText, headerTooltip: 'De dónde sale el sensor en este proyecto',
             formatter: (cell) => originBadge(cell.getRow().getData()) },
-          { field: 'actions', title: '', width: 72, headerSort: false, cssClass: 'sensor-actions', visible: false,
+          { field: 'actions', title: '', width: 104, headerSort: false, cssClass: 'sensor-actions', visible: false,
             formatter: (cell) => this.#actionButtons(cell.getRow().getData()) },
         ],
       });
@@ -314,7 +342,7 @@ export class SensorPicker {
       return;
     }
     try {
-      const list = await api.setRange(this.project, s.name, value);
+      const list = await api.editSensor(this.project, s.name, { range_nm: value });
       await this.#reload(list);
       notify(`Alcance de ${s.name}: ${formatNumber(value)} NM`, 'success');
     } catch (e) {
@@ -324,7 +352,7 @@ export class SensorPicker {
   }
 
   #actionButtons(s) {
-    if (this.readonly || s.origin === 'sassc') {
+    if (!this.#canEditRange(s)) {
       return '';
     }
     const box = document.createElement('div');
@@ -342,9 +370,65 @@ export class SensorPicker {
       });
       box.append(b);
     };
-    button('✎', 'Renombrar', 'secondary', () => this.#rename(s));
-    button(s.hides ? '↺' : '✕', s.hides ? 'Volver al de SASSC' : 'Borrar', 'danger', () => this.#remove(s));
+    button('✎', 'Editar alcance, cono, tipo y uso', 'secondary', () => this.#edit(s));
+    if (s.origin !== 'sassc') {
+      button('Aa', 'Renombrar', 'secondary', () => this.#rename(s));
+      const hides = this.#hides(s);
+      button(hides ? '↺' : '✕', hides ? 'Volver al de SASSC' : 'Borrar', 'danger', () => this.#remove(s));
+    }
     return box;
+  }
+
+  /** Edits what the .rdb says of a sensor and the user may change; only what changed is sent. */
+  async #edit(s) {
+    const withCurrent = (options, value) => (options.some((o) => o.value === value) ? options
+      : [{ value: value || '', label: `${value || 'Sin indicar'} (actual)` }, ...options]);
+    const derived = s.name !== s.base; // the primary BERTA makes from x.rdb
+    const both = derived || this.sensors.get(`${s.base}-psr`)?.base === s.base;
+    const number = (text) => (text === '' ? NaN : Number(text));
+    const answer = await dialog({
+      title: `Editar ${s.name}`,
+      message: (s.origin === 'sassc' ? 'Es un sensor de SASSC: al guardar se copia al proyecto con los cambios. SASSC no cambia. ' : '')
+        + (both ? `El tipo y el uso son comunes a ${s.base} y ${s.base}-psr; el alcance y el cono son solo de ${s.name}.` : ''),
+      fields: [
+        { name: 'range_nm', label: 'Alcance (NM)', value: String(s.range_nm), type: 'number', attributes: { min: '0', max: '500', step: 'any' } },
+        { name: 'cone_deg', label: 'Cono de silencio (grados)', value: String(s.cone_deg), type: 'number', attributes: { min: '0', max: '90', step: 'any' },
+          help: 'Ángulo desde la vertical, de 0 a 90. Solo cuenta si el cálculo resta el cono; con 90 no queda cobertura.' },
+        { name: 'type', label: 'Tipo', value: s.type || '', options: withCurrent(TYPES, s.type),
+          help: `Con primario aparece también ${s.base}-psr, con su propio alcance y su propio cono; sin él, desaparece.` },
+        { name: 'usage', label: 'Uso', value: s.usage || '', options: withCurrent(USAGES, s.usage) },
+      ],
+      confirm: 'Guardar',
+      validate: (v) => {
+        if (!(number(v.range_nm) > 0 && number(v.range_nm) <= 500)) {
+          return 'El alcance debe ser mayor que 0 y como mucho 500 NM.';
+        }
+        return number(v.cone_deg) >= 0 && number(v.cone_deg) <= 90 ? null : 'El cono de silencio debe estar entre 0 y 90 grados.';
+      },
+    });
+    if (!answer) {
+      return;
+    }
+    const changes = {};
+    for (const key of ['range_nm', 'cone_deg']) {
+      if (number(answer[key]) !== s[key]) {
+        changes[key] = number(answer[key]);
+      }
+    }
+    for (const key of ['type', 'usage']) {
+      if (answer[key] !== (s[key] || '')) {
+        changes[key] = answer[key];
+      }
+    }
+    if (!Object.keys(changes).length) {
+      return;
+    }
+    try {
+      await this.#reload(await api.editSensor(this.project, s.name, changes));
+      notify(`Sensor ${s.name} modificado.`, 'success');
+    } catch (e) {
+      notify(e.message);
+    }
   }
 
   async #rename(s) {
@@ -373,13 +457,21 @@ export class SensorPicker {
     }
   }
 
+  /** The SASSC sensor that shows again if the .rdb of a project sensor goes, also for a primary that SASSC's lacks. */
+  #hides(s) {
+    const main = this.sensors.get(s.base);
+    return s.hides || (main?.base === s.base ? main.hides : null);
+  }
+
   async #remove(s) {
+    const hides = this.#hides(s);
+    const files = `${s.base}.rdb, sus filtros${s.origin === 'uploaded' ? ' y su screening' : ''}`;
     const ok = await dialog({
-      title: s.hides ? `Volver al ${s.name} de SASSC` : `Borrar ${s.name}`,
-      message: s.hides
-        ? `Se borra la copia del proyecto (${s.base}.rdb y su screening) y vuelve a usarse el ${s.hides} de SASSC con su alcance original.`
-        : `Se borra el sensor del proyecto (${s.base}.rdb y su screening).`,
-      confirm: s.hides ? 'Volver a SASSC' : 'Borrar',
+      title: hides ? `Volver al ${hides} de SASSC` : `Borrar ${s.name}`,
+      message: hides
+        ? `Se borra la copia del proyecto (${files}) y vuelve a usarse el ${hides} de SASSC, sin los cambios hechos aquí.`
+        : `Se borra el sensor del proyecto (${files}).`,
+      confirm: hides ? 'Volver a SASSC' : 'Borrar',
       danger: true,
     });
     if (ok) {
@@ -478,7 +570,7 @@ export class SensorPicker {
         this.#filter(answer.name);
       }
       notify(`Sensor ${answer.name} ${answer.replaced ? 'sustituido en' : 'añadido a'} ${project}`
-        + (answer.hides ? `; sustituye al ${answer.hides} de SASSC.` : '.'), 'success');
+        + `${answer.hides ? `; sustituye al ${answer.hides} de SASSC` : ''}. Revisa su tipo, uso y cono con ✎.`, 'success');
     } catch (e) {
       notify(e.status === 422 ? `${file.name} no es un screening válido: ${e.message}` : e.message);
     } finally {
@@ -501,7 +593,7 @@ export class SensorPicker {
     }
     for (const [key, sensors] of groups) {
       const marker = L.circleMarker([sensors[0].lat, sensors[0].lon], { radius: 5, weight: 1.5 })
-        .bindTooltip(sensors.map((s) => s.name).join(', '))
+        .bindTooltip('')
         .bindPopup(() => this.#popup(sensors), { minWidth: 160 });
       marker.sensorNames = sensors.map((s) => s.name);
       this.markers.set(key, marker);
@@ -616,6 +708,7 @@ export class SensorPicker {
     }
     this.table.setFilter((s) => this.#shown(s));
     this.#showMarkers();
+    this.#drawTicked();
     this.#count();
   }
 
@@ -626,12 +719,22 @@ export class SensorPicker {
       ? `${formatNumber(total)} sensores` : `${formatNumber(shown)} de ${formatNumber(total)} sensores`;
   }
 
-  /** A position's marker is on the map while any of its sensors is shown. */
+  /**
+   * A position's marker is on the map while any of its sensors is shown, and names only those: a radar and its ADS-B
+   * often share the position, and the hidden one must not show in the tooltip or in an open popup.
+   */
   #showMarkers() {
     for (const marker of this.markers.values()) {
-      const on = marker.sensorNames.some((n) => this.sensors.has(n) && this.#shown(this.sensors.get(n)));
+      const names = marker.sensorNames.filter((n) => this.sensors.has(n) && this.#shown(this.sensors.get(n)));
+      if (names.join() !== marker.shownNames?.join()) {
+        marker.shownNames = names;
+        marker.setTooltipContent(names.join(', '));
+        if (names.length && marker.isPopupOpen()) {
+          marker.getPopup().update();
+        }
+      }
       // Through the group, not marker.remove(): that leaves it in the group, which would never show it again.
-      if (on) {
+      if (names.length) {
         this.markerLayer.addLayer(marker);
       } else {
         this.markerLayer.removeLayer(marker);
@@ -641,14 +744,22 @@ export class SensorPicker {
 
   #refresh() {
     const selected = new Set(this.selected());
-    // A sensor deselected while the filters exclude it hides now.
+    // A sensor deselected while the filters exclude it hides now, and the ticked ones go first: filtering sorts again.
     const changed = selected.size !== this.selectedNames.size || [...selected].some((n) => !this.selectedNames.has(n));
     this.selectedNames = selected;
     if (changed) {
       this.#applyFilters();
+    } else {
+      this.#drawTicked();
     }
+    this.onChange([...selected].sort(), this.filters());
+  }
+
+  /** The ticked sensors that are shown: their markers in red, their ranges and the sectors of their filters. */
+  #drawTicked() {
+    const selected = this.selectedNames;
     for (const marker of this.markers.values()) {
-      const on = marker.sensorNames.some((n) => selected.has(n));
+      const on = marker.shownNames?.some((n) => selected.has(n)); // not for a ticked one that "Sin marcar" hides
       marker.setStyle(on
         ? { color: '#b02a37', fillColor: '#dc3545', fillOpacity: 0.9, radius: 6 }
         : { color: '#3d6b99', fillColor: '#6ea8de', fillOpacity: 0.7, radius: 5 });
@@ -659,13 +770,12 @@ export class SensorPicker {
     this.ranges.clearLayers();
     for (const name of selected) {
       const s = this.sensors.get(name);
-      if (s) {
+      if (s && this.#shown(s)) {
         L.circle([s.lat, s.lon], { radius: s.range_nm * NM, color: '#dc3545', weight: 1, fillOpacity: 0.04, interactive: false })
           .addTo(this.ranges);
       }
     }
     this.#drawSectors(selected);
-    this.onChange([...selected].sort(), this.filters());
   }
 
   /**
@@ -677,7 +787,7 @@ export class SensorPicker {
     this.sectors.clearLayers();
     for (const name of selected) {
       const s = this.sensors.get(name);
-      const filter = s && s.filters.find((f) => f.name === this.filterOf.get(name));
+      const filter = s && this.#shown(s) && s.filters.find((f) => f.name === this.filterOf.get(name));
       for (const sector of filter?.sectors || []) {
         const shape = sectorShape(s.lat, s.lon, sector);
         if (shape) {
@@ -745,9 +855,13 @@ function showNameMode(button, mode) {
     || `Sin filtrar. Pulsa para ver solo ${what}.`;
 }
 
+function usageLabel(usage) {
+  return USAGES.find((u) => u.value === usage)?.label || usage || 'sin indicar';
+}
+
 function originBadge(s) {
   if (s.origin === 'sassc-modified') {
-    return '<span class="badge text-bg-warning" title="Copia de SASSC con el alcance cambiado">modificado</span>';
+    return '<span class="badge text-bg-warning" title="Copia de SASSC con cambios de este proyecto">modificado</span>';
   }
   if (s.origin === 'uploaded') {
     return `<span class="badge text-bg-info" title="${s.hides ? 'Screening subido; sustituye al de SASSC' : 'Screening subido'}">subido</span>`;

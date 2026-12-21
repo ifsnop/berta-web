@@ -150,6 +150,11 @@ eq(400, http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"range_nm":600}')[0]
 $b = array_column($list, null, 'name')['barajas'];
 check(200 === $code && 90 == $b['range_nm'] && 'sassc-modified' === $b['origin'] && 'barajas' === $b['hides'], 'range changed through the API');
 check(null !== $b['original_range_nm'], 'original range in the list');
+[$code, $list] = http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"cone_deg":30,"type":"primary","usage":"military"}');
+$b = array_column($list, null, 'name')['barajas'];
+eq([200, 30, 'primary', 'military'], [$code, $b['cone_deg'], $b['kind'], $b['usage_group']], 'cone, type and usage changed through the API');
+eq(400, http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"cone_deg":91}')[0], 'cone over 90: 400');
+http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"type":"ModeS"}');
 eq(409, http('PATCH', 'api/sensors.php?p=demo&s=alcolea', '{"name":"otro"}')[0], 'SASSC sensor cannot be renamed: 409');
 [$code, $list] = http('PATCH', 'api/sensors.php?p=demo&s=barajas', '{"name":"barajas2"}');
 $names = array_column($list, 'name');
