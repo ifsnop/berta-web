@@ -6,7 +6,8 @@
 //
 // The table and the map are two tabs of the sensor card ("Lista" and "Mapa"), under the same filters: kind (primary,
 // secondary, Mode S), usage (civil, military, other), name ("adsb", "psr": each button goes from off to "only those
-// whose name contains it" to "hide those whose name contains it", and back; off by default) and the search
+// whose name contains it" to "hide those whose name contains it", and back; off by default), ticked (one button:
+// all, only the ticked ones, only the unticked ones; not kept, since the ticks themselves are not) and the search
 // text. They never apply to a selected sensor: it stays visible whatever they say, and hides when deselected.
 //
 // Each sensor may be calculated with one of its coverage filters, chosen in the "Filtro" column (filters.js manages
@@ -552,6 +553,14 @@ export class SensorPicker {
         this.#applyFilters();
       });
     }
+    this.tickedMode = null; // null: all; 'ticked': only the ticked sensors; 'unticked': only the others
+    const ticked = document.getElementById('ticked-filter');
+    showTickedMode(ticked, null);
+    ticked.addEventListener('click', () => {
+      this.tickedMode = { null: 'ticked', ticked: 'unticked', unticked: null }[this.tickedMode];
+      showTickedMode(ticked, this.tickedMode);
+      this.#applyFilters();
+    });
     for (const button of document.querySelectorAll('#sensor-filters .name-filter')) {
       const part = button.dataset.name;
       showNameMode(button, this.nameParts.get(part));
@@ -580,8 +589,19 @@ export class SensorPicker {
       && ![...this.nameParts].some(([part, mode]) => mode === 'hide' && name.includes(part));
   }
 
+  /**
+   * A ticked sensor is shown whatever the other filters say, unless only the unticked ones are asked for; with only
+   * the ticked ones, nothing else is.
+   */
   #shown(s) {
-    return this.selectedNames.has(s.name) || this.#passes(s);
+    const ticked = this.selectedNames.has(s.name);
+    if (this.tickedMode === 'ticked') {
+      return ticked;
+    }
+    if (this.tickedMode === 'unticked') {
+      return !ticked && this.#passes(s);
+    }
+    return ticked || this.#passes(s);
   }
 
   #filter(text) {
@@ -702,6 +722,17 @@ function destination(lat, lon, bearing, metres) {
 }
 
 const NAME_MODES = ['only', 'hide'];
+
+/** The ticked filter's button as its state: "Todos" (outline), "Solo marcados", "Sin marcar" (filled). */
+function showTickedMode(button, mode) {
+  button.textContent = { ticked: 'Solo marcados', unticked: 'Sin marcar' }[mode] || 'Todos';
+  button.className = `btn btn-sm ${mode ? 'btn-secondary' : 'btn-outline-secondary'}`;
+  button.setAttribute('aria-pressed', String(Boolean(mode)));
+  button.title = {
+    ticked: 'Solo los sensores marcados. Pulsa para ver solo los que no lo están.',
+    unticked: 'Solo los sensores sin marcar (con los demás filtros). Pulsa para verlos todos.',
+  }[mode] || 'Todos los sensores que cumplen los filtros, y los marcados. Pulsa para ver solo los marcados.';
+}
 
 /** A name button as its state: off (outline), only (filled), hide ("Sin …", red). */
 function showNameMode(button, mode) {

@@ -284,7 +284,10 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    default). Each name button cycles through three states (owner's request, 2026-12-20:
    there was no way to hide the ADS-B sensors, which BERTA types as Mode S like 64 Mode S radars): off; "only" (the
    name contains that text, in any case; with both, either of them); and "Sin ADSB"/"Sin PSR", which hides those whose
-   name contains it. These filters are kept in `localStorage`. They and the search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
+   name contains it. A **Marcados** button (owner's request, 2026-12-21) cycles "Todos" → "Solo marcados" (only the
+   ticked sensors, whatever the other filters say) → "Sin marcar" (only the unticked ones that pass the other filters;
+   the one case where a ticked sensor hides) → "Todos"; it is not kept, as the ticks are not. The other filters are
+   kept in `localStorage`. They and the search text all apply together, to the table and the map; **a selected sensor is always shown**, whatever the
    filters and the text (owner's decision, 2026-12-20), and hides when deselected if they exclude it. "Select all" selects only the rows the filters show. Kind comes from BERTA's
    `tipo` and `psr` (`Sensors::kind()`: the `-psr` of an `.rdb` is primary; otherwise Mode S if the type says
    ModeS, ADS-B and WAM included; secondary if it says secondary; else primary). Usage is read by berta-web from the

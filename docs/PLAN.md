@@ -296,6 +296,7 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   (owner's request, 2026-12-20); a saved state from before (a list) reads as "only".
 - Filters shown and edited only as sector tables (no file text, no summary), and "Ver log" on every job: BERTA's
   stderr in a modal (`GET api/jobs.php?id=&log=1`, `public/js/log.js`) (owner's request, 2026-12-21).
+- A "Marcados" filter button: all, only the ticked sensors, only the unticked ones (owner's request, 2026-12-21).
 
 ## Conventions
 
