@@ -122,3 +122,14 @@
 .log-text { white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow: auto; background: var(--bs-tertiary-bg); padding: .5rem .75rem; border-radius: .375rem; }
 /* A filter's sectors, read only, in the filters dialog. */
 .filter-view th, .filter-view td { white-space: nowrap; }
+
+/* The sensor filter buttons. Bootstrap fills a hovered button with the same grey as a selected one, and does not
+   change the check box ones at all: here selected is dark, under the mouse is light, and both at once is darker. */
+#sensor-filters .btn:hover { color: var(--bs-gray-800); background-color: var(--bs-gray-300); }
+#sensor-filters .btn:active { color: var(--bs-gray-800); background-color: var(--bs-gray-400); }
+#sensor-filters .btn-check:checked + .btn,
+#sensor-filters .btn.active { color: #fff; background-color: var(--bs-gray-700); border-color: var(--bs-gray-500); }
+#sensor-filters .btn-check:checked + .btn:hover,
+#sensor-filters .btn.active:hover { background-color: var(--bs-gray-900); }
+#sensor-filters .btn.filter-hide { background-color: var(--bs-danger); border-color: var(--bs-danger); }
+#sensor-filters .btn.filter-hide:hover { background-color: #a52834; border-color: #a52834; }

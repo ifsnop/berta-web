@@ -869,7 +869,7 @@ const NAME_MODES = ['only', 'hide'];
 /** The ticked filter's button as its state: "Todos" (outline), "Solo marcados", "Sin marcar" (filled). */
 function showTickedMode(button, mode) {
   button.textContent = { ticked: 'Solo marcados', unticked: 'Sin marcar' }[mode] || 'Todos';
-  button.className = `btn btn-sm ${mode ? 'btn-secondary' : 'btn-outline-secondary'}`;
+  button.className = `btn btn-sm btn-outline-secondary${mode ? ' active' : ''}`;
   button.setAttribute('aria-pressed', String(Boolean(mode)));
   button.title = {
     ticked: 'Solo los sensores marcados. Pulsa para ver solo los que no lo están.',
@@ -877,11 +877,11 @@ function showTickedMode(button, mode) {
   }[mode] || 'Todos los sensores que cumplen los filtros, y los marcados. Pulsa para ver solo los marcados.';
 }
 
-/** A name button as its state: off (outline), only (filled), hide ("Sin …", red). */
+/** A name button as its state: off (outline), only (filled), hide ("Sin …", filled in red). */
 function showNameMode(button, mode) {
   const label = button.dataset.name.toUpperCase();
   button.textContent = mode === 'hide' ? `Sin ${label}` : label;
-  button.className = `btn name-filter ${{ only: 'btn-secondary', hide: 'btn-outline-danger' }[mode] || 'btn-outline-secondary'}`;
+  button.className = `btn btn-outline-secondary name-filter${{ only: ' active', hide: ' active filter-hide' }[mode] || ''}`;
   button.setAttribute('aria-pressed', String(Boolean(mode)));
   const what = `los sensores con «${button.dataset.name}» en el nombre`;
   button.title = { only: `Solo ${what}. Pulsa para ocultarlos.`, hide: `Ocultos ${what}. Pulsa para no filtrar.` }[mode]
