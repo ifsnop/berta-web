@@ -131,9 +131,11 @@
           <p>En un proyecto, el botón <strong>✎</strong> al final de la fila abre una ventana con todo lo que se puede cambiar
             del sensor. Es útil sobre todo para los radares nuevos.</p>
           <ul>
-            <li><strong>Alcance</strong>, en millas náuticas: lo mismo que con el doble clic.</li>
-            <li><strong>Cono de silencio</strong>: el ángulo desde la vertical, de 0 a 90 grados. Solo cuenta si el cálculo
-              resta el cono. Con 90 no queda cobertura.</li>
+            <li><strong>Alcance</strong>, en millas náuticas: lo mismo que con el doble clic en «NM».</li>
+            <li><strong>Cono de silencio</strong>, en grados: también se cambia con <strong>doble clic</strong> en la columna
+              «Cono». El ángulo se mide <strong>desde la vertical</strong> del radar, no desde el horizonte: 0° es justo
+              encima y no quita nada; con 45°, a 10 km por encima del radar queda sin cobertura un círculo de 10 km de radio;
+              90° es el horizonte y no deja cobertura. Solo cuenta si el cálculo resta el cono.</li>
             <li><strong>Tipo</strong>: modo S, secundario, primario, o primario junto con uno de los otros. Con primario
               aparece además el sensor <code>radar_a-psr</code>, con su propio alcance y su propio cono; sin él, desaparece.</li>
             <li><strong>Uso</strong>: civil, militar o simulado.</li>

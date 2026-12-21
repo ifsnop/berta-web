@@ -1,7 +1,7 @@
 // Sensor table (Tabulator) and map (Leaflet). The table's selection is the single source of truth: the map shows
 // it and changes it through the table, and the "Sensores elegidos" panel (selections.js) through setSelected() and
-// deselect(). In a project (not SASSC) the range is edited in the table (double click: a single click selects the
-// row); the ✎ button edits the range, the cone of silence, the type and the usage; the project's own sensors can be
+// deselect(). In a project (not SASSC) the range and the cone are edited in the table (double click: a single click selects
+// the row); the ✎ button edits the range, the cone of silence, the type and the usage; the project's own sensors can be
 // renamed or deleted; and a v2 screening dropped on the sensor card (or chosen with "Subir screening") is added to
 // the project and ticked.
 //
@@ -42,6 +42,11 @@ const USAGES = [
   { value: 'military', label: 'Militar' },
   { value: 'simulated', label: 'Simulado' },
 ];
+
+const CONE_HELP = 'El ángulo se mide desde la vertical del radar: 0° es justo encima (no quita nada) y 90°, el horizonte (no deja '
+  + 'cobertura). Cuanto mayor es, más ancha es la zona sin cobertura.';
+const rangeProblem = (nm) => (nm > 0 && nm <= 500 ? null : 'El alcance debe ser mayor que 0 y como mucho 500 NM.');
+const coneProblem = (deg) => (deg >= 0 && deg <= 90 ? null : 'El cono de silencio debe estar entre 0 y 90 grados, medidos desde la vertical.');
 
 export class SensorPicker {
   /**
@@ -274,8 +279,16 @@ export class SensorPicker {
               return s.original_range_nm !== null && s.original_range_nm !== undefined && s.original_range_nm !== s.range_nm
                 ? `<strong>${text}</strong>` : text;
             } },
-          { title: 'Cono', field: 'cone_deg', hozAlign: 'right', width: 66, headerSort: false, headerTooltip: 'Cono de silencio (grados)',
-            formatter: (cell) => `${formatNumber(cell.getValue())}°` },
+          { title: 'Cono', field: 'cone_deg', hozAlign: 'right', width: 66, headerSort: false,
+            headerTooltip: `Cono de silencio. ${CONE_HELP} En un proyecto, doble clic para cambiarlo.`,
+            editor: 'number', editorParams: { min: 0, max: 90, step: 1, selectContents: true },
+            editable: (cell) => this.#canEditRange(cell.getRow().getData()),
+            tooltip: (e, cell) => `Cono de silencio: ${formatNumber(cell.getValue())}° desde la vertical`
+              + (this.#canEditRange(cell.getRow().getData()) ? '. Doble clic para cambiarlo' : ''),
+            formatter: (cell) => {
+              cell.getElement().classList.toggle('cell-editable', this.#canEditRange(cell.getRow().getData()));
+              return `${formatNumber(cell.getValue())}°`;
+            } },
           { title: 'Scr.', field: 'screening_ok', width: 58, headerSort: false, headerTooltip: 'Versión del screening',
             formatter: (cell) => {
               const s = cell.getRow().getData();
@@ -290,7 +303,7 @@ export class SensorPicker {
             formatter: (cell) => this.#actionButtons(cell.getRow().getData()) },
         ],
       });
-      // A click on an editable range starts a double click to edit it, not a row selection: stop it before it
+      // A click on an editable range or cone starts a double click to edit it, not a row selection: stop it before it
       // reaches the table (capture phase on the container).
       document.getElementById('sensor-table').parentElement.addEventListener('click', (e) => {
         if (e.target.closest('.tabulator-cell.cell-editable')) {
@@ -299,7 +312,7 @@ export class SensorPicker {
       }, true);
       this.table.on('tableBuilt', resolve);
       this.table.on('rowSelectionChanged', () => this.#refresh());
-      this.table.on('cellEdited', (cell) => this.#rangeEdited(cell));
+      this.table.on('cellEdited', (cell) => this.#cellEdited(cell));
     });
   }
 
@@ -330,11 +343,15 @@ export class SensorPicker {
     return parts.join('. ');
   }
 
-  async #rangeEdited(cell) {
+  /** The range or the cone was edited in the table. */
+  async #cellEdited(cell) {
     const s = cell.getRow().getData();
-    const value = Number(cell.getValue());
-    if (!(value > 0 && value <= 500)) {
-      notify('El alcance debe ser mayor que 0 y como mucho 500 NM.');
+    const field = cell.getField();
+    const text = String(cell.getValue() ?? '').trim();
+    const value = text === '' ? NaN : Number(text); // an emptied cell is not a cone of 0
+    const problem = field === 'cone_deg' ? coneProblem(value) : rangeProblem(value);
+    if (problem) {
+      notify(problem);
       cell.restoreOldValue();
       return;
     }
@@ -342,9 +359,10 @@ export class SensorPicker {
       return;
     }
     try {
-      const list = await api.editSensor(this.project, s.name, { range_nm: value });
+      const list = await api.editSensor(this.project, s.name, { [field]: value });
       await this.#reload(list);
-      notify(`Alcance de ${s.name}: ${formatNumber(value)} NM`, 'success');
+      notify(field === 'cone_deg' ? `Cono de silencio de ${s.name}: ${formatNumber(value)}° desde la vertical`
+        : `Alcance de ${s.name}: ${formatNumber(value)} NM`, 'success');
     } catch (e) {
       notify(e.message);
       cell.restoreOldValue();
@@ -393,18 +411,13 @@ export class SensorPicker {
       fields: [
         { name: 'range_nm', label: 'Alcance (NM)', value: String(s.range_nm), type: 'number', attributes: { min: '0', max: '500', step: 'any' } },
         { name: 'cone_deg', label: 'Cono de silencio (grados)', value: String(s.cone_deg), type: 'number', attributes: { min: '0', max: '90', step: 'any' },
-          help: 'Ángulo desde la vertical, de 0 a 90. Solo cuenta si el cálculo resta el cono; con 90 no queda cobertura.' },
+          help: `${CONE_HELP} Solo cuenta si el cálculo resta el cono.` },
         { name: 'type', label: 'Tipo', value: s.type || '', options: withCurrent(TYPES, s.type),
           help: `Con primario aparece también ${s.base}-psr, con su propio alcance y su propio cono; sin él, desaparece.` },
         { name: 'usage', label: 'Uso', value: s.usage || '', options: withCurrent(USAGES, s.usage) },
       ],
       confirm: 'Guardar',
-      validate: (v) => {
-        if (!(number(v.range_nm) > 0 && number(v.range_nm) <= 500)) {
-          return 'El alcance debe ser mayor que 0 y como mucho 500 NM.';
-        }
-        return number(v.cone_deg) >= 0 && number(v.cone_deg) <= 90 ? null : 'El cono de silencio debe estar entre 0 y 90 grados.';
-      },
+      validate: (v) => rangeProblem(number(v.range_nm)) || coneProblem(number(v.cone_deg)),
     });
     if (!answer) {
       return;

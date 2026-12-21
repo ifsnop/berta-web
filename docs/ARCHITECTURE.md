@@ -278,8 +278,9 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    multiple selection), and **Mapa**, with each sensor's position and range circle (ticked ones in red). The tab used
    last is kept in `localStorage`. Sensors can also be ticked from the map, which opens on the Iberian Peninsula (owner's request, 2026-12-20; the islands are a zoom
    away) and then keeps the user's view. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
-   Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range is
-   edited in the table with a double click (a single click ticks the row); ✎ opens a dialog with the range, the cone,
+   Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range
+   and the cone are edited in the table with a double click (a single click ticks the row), and the texts say that the
+   cone's angle is measured from the vertical (owner's request, 2026-12-21); ✎ opens a dialog with the range, the cone,
    the type and the usage; renaming (Aa) and deleting are buttons on the project's own sensors.
    **The ticked sensors come first, then the rest**, each part by name (owner's request, 2026-12-21): still one table,
    sorted again on each change of ticks; sorting by another column keeps the ticked ones first. Changes are confirmed in Bootstrap modals. **A v2 screening dropped on the sensor card**
