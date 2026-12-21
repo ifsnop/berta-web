@@ -55,7 +55,7 @@ final class Queue
      * calculation is already done (see enqueueOnce()).
      *
      * @param array<string, mixed> $request {project, sensors[], steps{min,max,step}, mono, multi, cone, no_legend
-     *     (default true), grouping, filters{sensor: filter file name}}
+     *     (default true), level_first (default true), grouping, filters{sensor: filter file name}}
      * @return string the job id
      */
     public function enqueue(array $request): string
@@ -310,7 +310,7 @@ final class Queue
         }
 
         $flags = [];
-        foreach (['mono' => false, 'multi' => false, 'cone' => false, 'no_legend' => true] as $key => $default) {
+        foreach (['mono' => false, 'multi' => false, 'cone' => false, 'no_legend' => true, 'level_first' => true] as $key => $default) {
             $value = $request[$key] ?? $default;
             if (!is_bool($value)) {
                 throw new InvalidRequest("$key must be true or false");
@@ -348,7 +348,7 @@ final class Queue
         $job = ['project' => $project, 'sensors' => array_keys($chosen),
             'steps' => ['min' => $steps['min'], 'max' => $steps['max'], 'step' => $steps['step']],
             'mono' => $flags['mono'], 'multi' => $flags['multi'], 'cone' => $flags['cone'],
-            'no_legend' => $flags['no_legend'], 'grouping' => $grouping] + ($filters ? ['filters' => $filters] : []);
+            'no_legend' => $flags['no_legend'], 'level_first' => $flags['level_first'], 'grouping' => $grouping] + ($filters ? ['filters' => $filters] : []);
         return $job + ['fingerprint' => $this->fingerprint($job, $chosen), '_sensors' => $chosen];
     }
 
@@ -383,6 +383,7 @@ final class Queue
         if (!$job['multi']) {
             unset($job['no_legend']);
         }
+        // level_first stays even without multi-radar: it renames single-radar documents too
         if ($job['steps']['min'] === $job['steps']['max']) {
             unset($job['steps']['step']);
         }

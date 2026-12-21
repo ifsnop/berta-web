@@ -96,6 +96,23 @@ foreach (['100', '120'] as $fl) {
     eq([false, false], $inKmz("$work/c-no-legend", $fl), "FL$fl: none with --no-legend");
 }
 
+// §4: --level-first, W17: every KML document name starts with its level; multi-radar ones lose "Multi N radares:".
+[$code] = $calc(array_merge($job, ['level_first' => true, 'mono' => true]), "$work/c-level-first");
+eq(0, $code, '--level-first: exit 0');
+$docName = function (string $file): string {
+    $zip = new ZipArchive();
+    $zip->open($file);
+    $names = array_map(fn (int $i): string => (string) $zip->getNameIndex($i), range(0, $zip->numFiles - 1));
+    $kml = (string) $zip->getFromName(array_values(preg_grep('/\.kml$/', $names))[0]);
+    preg_match('#<Document>\s*<name>(.*?)</name>#s', $kml, $m);
+    return html_entity_decode(trim(str_replace(['<![CDATA[', ']]>'], '', $m[1] ?? '')));
+};
+$multi = $docName("$work/c-level-first/output/MULTI/baras_para1/100.kmz");
+check(str_starts_with($multi, 'FL100 · ') && !str_contains($multi, 'radares:'), "multi-radar name starts with the level: $multi");
+$mono = $docName("$work/c-level-first/output/MONO/100/barajas-FL100.kmz");
+check(str_starts_with($mono, 'FL100 · barajas'), "single-radar name starts with the level: $mono");
+check(!str_starts_with($docName("$work/c1/output/MULTI/baras_para1/100.kmz"), 'FL'), 'without the option: names as before');
+
 foreach (['level' => ['100', '120'], 'sensor' => ['barajas', 'paracuellos1']] as $grouping => $dirs) {
     [$code] = $calc(array_merge($job, ['mono' => true, 'grouping' => $grouping]), "$work/c-$grouping");
     $mono = array_values(array_diff(scandir("$work/c-$grouping/output/MONO") ?: [], ['.', '..']));

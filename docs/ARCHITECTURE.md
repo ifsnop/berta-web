@@ -63,7 +63,7 @@ berta-web/
     │   ├── queue/<id>          empty marker; id = UTC date + random (order = FIFO)
     │   ├── running/<id>        marker of a job claimed by a worker
     │   └── <id>/
-    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, legend, grouping, filters, date; fingerprint (§5.1)
+    │       ├── job.json        request: project, sensors, -s, -1/-2/-c, legend, level first, grouping, filters, date; fingerprint
     │       ├── status.json     state, current levels and sensors, done/total, ETA, error, PID
     │       ├── input/radar_data.rbk/   snapshot of the sensors and filters used (see §4.3)
     │       ├── log.txt         BERTA's stderr ("Ver log" in the jobs tab)
@@ -153,7 +153,7 @@ reused.
 1. `POST api/jobs.php` validates the request, creates `jobs/<id>/` with `job.json`, `status.json` and
    the snapshot, and finally the `queue/<id>` marker.
    **Nothing is calculated twice** (owner's request, 2026-12-20): `job.json` has a fingerprint of everything the
-   result depends on: the request (project, sensors in any order, levels, options; the grouping only with `-1`, the legend only with `-2`), the
+   result depends on: the request (project, sensors in any order, levels, options; the grouping only with `-1`, the legend only with `-2`, the level first always), the
    **content** of each `.rdb`, screening and chosen filter (and the filter's name), and BERTA's code (its `.php` files and `composer.lock`). If a finished
    job has the same one, the API answers 200 with that job (`reused: true`) instead of 201 with a new one, and the
    interface shows it in the list; so it does with a job that is running or queued. Failed, cancelled and deleted
@@ -319,7 +319,9 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    table (filters, ranges, renames, deletions, uploads) are handled as a new read of the project.
 4. **New calculation** (same tab, under the chosen sensors): steps (min, max, step; default 0, 400, 10), multi-radar
    (`-2`), single-radar (`-1`), cone of silence (`-c`) and "Omitir leyenda" (`--no-legend`, ticked by default: owner's
-   request, 2026-12-20; only enabled with `-2`, the only output with a legend) check boxes, and the grouping of the single-radar output
+   request, 2026-12-20; only enabled with `-2`, the only output with a legend) and "Nivel primero en el nombre"
+   (`--level-first`, ticked by default: owner's decision, 2026-12-21; KML names start with the level, so Google Earth
+   and KITE do not cut it off; the job list says "sin nivel primero" when off, old jobs included) check boxes, and the grouping of the single-radar output
    (by level or by sensor; only enabled with `-1`). The Calculate button queues the job for the ticked sensors.
 5. **Selections** ("Selecciones" tab): every saved selection with its sensors, and Nueva (with the sensors ticked
    now), Usar (ticks them and goes to the first tab), Renombrar and Borrar.
@@ -409,6 +411,15 @@ PR #10), with checks W15 and W16. Nothing is pending.
 | # | Change | Reason |
 |---|---|---|
 | O | Coverage filters: `<sensor>.filter[-<label>]` next to the `.rdb`, listed per sensor in `-l --json` (`filtros`, a malformed one with its error), and `-F` to calculate with them. | Removing sectors of a radar's coverage (slant range, azimuth, levels) the owner does not want counted. |
+
+### 8.6 Done for berta-web, sixth round
+
+Done from the BERTA side (PR #11, commit `32b2080`; plan for berta-web in BERTA's `docs/berta-web-level-first-plan.md`),
+with check W17; PR #12 (`0b78971`, check O10) makes an option with a value given twice an error. Nothing is pending.
+
+| # | Change | Reason |
+|---|---|---|
+| P | `--level-first`: KML document names start with their level; multi-radar ones without `Multi N radares:`. | Long names were cut at the end in Google Earth and KITE, losing the level, the part that tells the files apart. |
 
 ## 9. Repository layout
 

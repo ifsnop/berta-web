@@ -67,7 +67,8 @@ export class CalculationForm {
     return {
       request: {
         project: this.project(), sensors: this.sensors, steps, mono, multi,
-        cone: this.el('opt-cone').checked, no_legend: this.el('opt-no-legend').checked, grouping: this.el('opt-grouping').value,
+        cone: this.el('opt-cone').checked, no_legend: this.el('opt-no-legend').checked,
+        level_first: this.el('opt-level-first').checked, grouping: this.el('opt-grouping').value,
         ...(Object.keys(this.filters || {}).length ? { filters: this.filters } : {}),
       },
     };

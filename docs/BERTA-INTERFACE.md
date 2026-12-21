@@ -2,7 +2,7 @@
 
 berta-web does not import BERTA's code: it runs it as a program (`php berta/main.php …`) with `proc_open` and an
 **array** of arguments (never a string for the shell). This document is the contract between the two. Everything in
-it exists in BERTA since commit `a8d987e` (PR #9 and #10, see §7).
+it exists in BERTA since commit `7d60f93` (PR #11 and #12, see §7).
 
 ## 1. BERTA inside the project
 
@@ -127,7 +127,8 @@ php berta/main.php -k /tmp/upload.scr --rdb-dir data/projects/<p>/sensors/ --jso
 ## 4. Calculating: `--progress`
 
 ```
-setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [--no-legend] [-F "barajas.filter-sur …"] \
+setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [-F "barajas.filter-sur …"] [--level-first] \
+    [--no-legend] \
     --mono-layout level -j auto \
     -d <job>/input -O <job>/output --cache-dir data/cache --progress
 ```
@@ -142,6 +143,7 @@ setsid php berta/main.php -r "barajas paracuellos1" -s 0,400,10 [-1] [-2] [-c] [
 | `--mono-layout level\|sensor` | The job's grouping: single-radar files only in `MONO/<level>/` or only in `MONO/<sensor>/` (BERTA's default, `both`, writes both). Accepted without effect with `-2` alone. An unknown value fails with `E>`. berta-web always passes it. |
 | `--no-legend` | Multi-radar KMZ files without the colour legend. berta-web passes it unless the job asks for the legend. Accepted without effect without `-2`. It does not change the cache. |
 | `-F "f1 f2 …"` | The job's filters, one per sensor at most, by file name, in **one** argument; left out when there are none (an empty `-F` is an error). Each must be a usable filter of a sensor in `-r` found next to its `.rdb`; an unknown, repeated, foreign or malformed one fails with `E>` (listing the filters there are) before anything is written. The filter name is written in the KML; the cache keeps unfiltered coverages, so a filter does not invalidate it. |
+| `--level-first` | Every KML document name starts with its level (`FL100 · barajas · cono`, `FL000 · <set> · …`; the minimum altitude map `FL010–400 · altitud mínima ≥1 · <set>`), and multi-radar names lose `Multi N radares:`, so Google Earth and KITE, which cut long names at the end, keep the level. File and folder names, cache and markers do not change. berta-web passes it unless the job turns it off (`level_first`, true by default). |
 | `-j auto` | Always. BERTA decides how many processes from cores and memory. |
 | `-d` | The job's input snapshot (holds `radar_data.rbk/`). |
 | `-O` | The job's output. |
@@ -262,7 +264,9 @@ stdout, and `BERTA_MEMORY_LIMIT` overrides the 5 GB limit per process. Since `c1
 caches, `BERTA-MULTI`, levels handed out on demand, and gaps of under 1 m closed (checks O14, W11–W13).
 Since `a5c5cc7` (PR #8): `--no-legend` (check W14). Since `a8d987e` (PR #9 and #10): coverage filters, `filtros` in
 `-l --json` and `-F` (checks W15, W16).
-Last review of the contract: `a8d987e` (2026-12-20), checked by running BERTA. Quick check:
+Since `7d60f93` (PR #11 and #12): `--level-first` (check W17), and an option with a value given twice stops the run
+with an error (check O10; unknown options were already errors): berta-web never repeats one (`tests/test_queue.php`).
+Last review of the contract: `7d60f93` (2026-12-21), checked by running BERTA. Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout

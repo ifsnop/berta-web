@@ -31,6 +31,7 @@ $bad = [
     'bad grouping' => ['grouping' => 'radar'],
     'mono not boolean' => ['mono' => 'yes'],
     'no_legend not boolean' => ['no_legend' => 1],
+    'level_first not boolean' => ['level_first' => 'yes'],
 ];
 foreach ($bad as $what => $change) {
     throws(fn () => $queue->enqueue(array_merge($ok, $change)), InvalidRequest::class, "rejected: $what");
@@ -45,6 +46,15 @@ $job = $queue->job($id);
 eq(['barajas', 'paracuellos1'], $job['sensors'], 'job.json sensors');
 eq('level', $job['grouping'], 'job.json grouping');
 eq(true, $job['no_legend'], 'no legend unless asked for');
+eq(true, $job['level_first'], 'level first unless asked otherwise');
+check(in_array('--level-first', $app->berta->calculationArgs($job, '/j', '/c'), true), '--level-first passed to BERTA');
+check(!in_array('--level-first', $app->berta->calculationArgs(['level_first' => false] + $job, '/j', '/c'), true), 'off: not passed');
+$old = $job;
+unset($old['level_first']);
+check(!in_array('--level-first', $app->berta->calculationArgs($old, '/j', '/c'), true), 'a job.json from before the option: without it');
+$args = $app->berta->calculationArgs(['filters' => ['barajas' => 'barajas.filter'], 'cone' => true, 'mono' => true, 'multi' => true] + $job, '/j', '/c');
+$options = array_values(array_filter($args, fn (string $a): bool => 1 === preg_match('/^-/', $a)));
+eq($options, array_values(array_unique($options)), 'no option given twice (BERTA rejects it, O10)');
 eq(Queue::QUEUED, $queue->status($id)['state'], 'status queued');
 check(is_file($paths->queue() . "/$id"), 'queue marker');
 $input = $paths->job($id) . '/input/radar_data.rbk';

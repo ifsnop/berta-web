@@ -297,6 +297,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - Filters shown and edited only as sector tables (no file text, no summary), and "Ver log" on every job: BERTA's
   stderr in a modal (`GET api/jobs.php?id=&log=1`, `public/js/log.js`) (owner's request, 2026-12-21).
 - A "Marcados" filter button: all, only the ticked sensors, only the unticked ones (owner's request, 2026-12-21).
+- "Nivel primero en el nombre" (BERTA `7d60f93`, `--level-first`; its `docs/berta-web-level-first-plan.md`), ticked by
+  default; in the fingerprint; `bin/enqueue.php --no-level-first`.
 
 ## Conventions
 

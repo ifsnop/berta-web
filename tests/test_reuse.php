@@ -54,9 +54,12 @@ eq(null, $ask(['steps' => ['min' => 100, 'max' => 120, 'step' => 20]]), 'other l
 eq(null, $ask(['cone' => true]), 'cone: queued');
 eq($first, $ask(['no_legend' => true]), 'no legend is the default: the same job');
 eq(null, $ask(['no_legend' => false]), 'with legend: queued');
+eq($first, $ask(['level_first' => true]), 'level first is the default: the same job');
+eq(null, $ask(['level_first' => false]), 'without level first: queued');
 $single = ['sensors' => ['barajas'], 'mono' => true, 'multi' => false];
 eq(null, $ask($single), 'single-radar only: queued');
 eq($last, $ask($single + ['no_legend' => false]), 'the legend does not matter without multi-radar');
+eq(null, $ask($single + ['level_first' => false]), 'level first matters without multi-radar too: queued');
 eq(null, $ask(['sensors' => ['barajas', 'paracuellos1', 'paracuellos1-psr']]), 'one more sensor: queued');
 eq(null, $ask(['mono' => true]), 'single-radar too: queued');
 eq(null, $ask(['mono' => true, 'grouping' => 'sensor']), 'single-radar, another grouping: queued');

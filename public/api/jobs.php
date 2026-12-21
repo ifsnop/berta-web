@@ -1,7 +1,7 @@
 <?php
 // GET    api/jobs.php        → every job (request and status), newest first
 // POST   api/jobs.php        → queue {project, sensors[], steps{min,max,step}, mono, multi, cone, no_legend,
-//                              grouping} (no_legend: true if missing) → 201 {id,
+//                              level_first, grouping, filters?} (no_legend and level_first: true if missing) → 201 {id,
 //                              reused: false, state, created}; or 200 with reused: true and the job that already has
 //                              that result (or is queued or running), if nothing it depends on has changed
 // GET    api/jobs.php?id=&log=1 → {log, truncated}: BERTA's stderr for the job (its last MB if longer)

@@ -226,7 +226,8 @@ export class JobList {
     if (status.state === 'failed' || status.state === 'cancelled') {
       button('Relanzar', 'outline-primary', async () => {
         const { project, sensors, steps, mono, multi, cone, no_legend, grouping, filters } = job;
-        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, no_legend, grouping, filters }));
+        const level_first = job.level_first ?? false; // as it ran: jobs from before the option had it off
+        await this.queued(await api.enqueue({ project, sensors, steps, mono, multi, cone, no_legend, level_first, grouping, filters }));
       });
     }
     const log = el('button', 'btn btn-sm btn-outline-secondary', 'Ver log');
@@ -347,6 +348,9 @@ function optionsText(job) {
   }
   if (job.multi && !job.no_legend) {
     parts.push('con leyenda');
+  }
+  if (!job.level_first) { // the default is on; jobs from before the option ran without it
+    parts.push('sin nivel primero');
   }
   return parts.join(', ');
 }

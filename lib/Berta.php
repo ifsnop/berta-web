@@ -80,6 +80,9 @@ final class Berta
         if (!empty($job['filters'])) { // never an empty -F: BERTA rejects it
             array_push($args, '-F', implode(' ', $job['filters']));
         }
+        if ($job['level_first'] ?? false) { // KML names start with the level; jobs queued before the option ran without it
+            $args[] = '--level-first';
+        }
         if ($job['no_legend'] ?? false) { // jobs queued by earlier versions do not say: with legend, as they were asked for
             $args[] = '--no-legend';
         }

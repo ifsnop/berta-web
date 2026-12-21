@@ -66,6 +66,8 @@ $job = ['project' => 'SASSC', 'sensors' => ['barajas', 'paracuellos1'], 'steps' 
     'mono' => true, 'multi' => true, 'cone' => false];
 [$code, $level] = http('POST', 'api/jobs.php', json_encode($job + ['grouping' => 'level']));
 eq(201, $code, 'job queued: 201');
+eq([true, true], [$app->queue->job($level['id'])['level_first'], $app->queue->job($level['id'])['no_legend']], 'level_first and no_legend: true when not given');
+eq(400, http('POST', 'api/jobs.php', json_encode($job + ['level_first' => 'si']))[0], 'level_first not boolean: 400');
 [, $sensor] = http('POST', 'api/jobs.php', json_encode($job + ['grouping' => 'sensor']));
 $worker = startPhp('bin/berta-worker.php', ['--until-empty']);
 waitFor(fn () => !proc_get_status($worker)['running'], 60);
