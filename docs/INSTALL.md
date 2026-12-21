@@ -275,7 +275,9 @@ sudo systemctl restart berta-worker@1
 ```
 
 Restarting the worker cancels the job it is running ("detenido al parar el servicio de cálculo"); it can be
-relaunched from the interface.
+relaunched from the interface. Since 2026-12-21 the worker also starts itself again when berta-web's code changes,
+after the job it is running, so the restart is no longer essential; a worker from before that date must be restarted
+once by hand. Each job's log starts with the BERTA command it ran (`berta-web> …`).
 
 ### From a version before f507297
 

@@ -300,7 +300,9 @@
               en el mapa» para cada uno. «Quitar del mapa» limpia la vista previa sin borrar el fichero.</li>
             <li><strong>Ver log</strong>, en cualquier estado: lo que BERTA escribe mientras calcula. Los errores salen en
               rojo y los avisos en ámbar. Mientras el trabajo está en cola o calculando, «Actualizar» lo vuelve a leer;
-              «Descargar» lo guarda en un fichero. Si un cálculo falla, el log dice por qué.</li>
+              «Descargar» lo guarda en un fichero. Si un cálculo falla, el log dice por qué. La primera línea
+              («berta-web&gt;») es la orden con la que se ha lanzado BERTA: si el trabajo lleva filtros, aparecen tras
+              <code>-F</code>, y BERTA lo confirma después con una línea «Filtro de …» por sensor.</li>
             <li><strong>Fallido o cancelado:</strong> «Relanzar» crea otro trabajo igual, con los
               sensores como estén ahora en el proyecto. Si el proyecto ya no existe, no se puede relanzar.</li>
             <li><strong>Borrar:</strong> elimina el trabajo y sus resultados.</li>

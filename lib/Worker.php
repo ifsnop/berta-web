@@ -6,7 +6,12 @@ namespace BertaWeb;
 
 /**
  * Runs queued jobs one at a time (ARCHITECTURE §5). Progress comes only from BERTA's stdout markers; the log
- * (stderr) goes to log.txt and is never parsed, except to show its E> lines when a job fails.
+ * (stderr) goes to log.txt and is never parsed, except to show its E> lines when a job fails. log.txt starts with
+ * the BERTA command the job ran ("berta-web>").
+ *
+ * A worker runs for days, and PHP keeps the code it started with: after an update a worker not restarted built
+ * BERTA's command with the old code (no -F: coverage filters silently left out). So between jobs the worker checks
+ * berta-web's code and, if it changed, loop() returns true and bin/berta-worker.php starts it again.
  */
 final class Worker
 {
@@ -38,21 +43,43 @@ final class Worker
 
     /**
      * @param bool $untilEmpty return when the queue is empty instead of waiting for more jobs
+     * @return bool true if berta-web's code changed: the caller starts the worker again
      */
-    public function loop(bool $untilEmpty = false): void
+    public function loop(bool $untilEmpty = false): bool
     {
         $this->recover();
+        $code = self::codeVersion();
         while (!$this->stopping) {
+            if (self::codeVersion() !== $code) {
+                ($this->log)('berta-web changed: starting the worker again');
+                return true;
+            }
             $id = $this->queue->claim();
             if (null === $id) {
                 if ($untilEmpty) {
-                    return;
+                    return false;
                 }
                 $this->sleep(1.0);
                 continue;
             }
             $this->runJob($id);
         }
+        return false;
+    }
+
+    /**
+     * A fingerprint of the PHP code the worker runs (lib/ and bin/; BERTA runs as a new process for each job): file
+     * names, sizes and modification times, so it is cheap to read every second.
+     */
+    public static function codeVersion(): string
+    {
+        $root = Config::root();
+        $parts = [];
+        foreach (array_merge(glob("$root/lib/*.php") ?: [], glob("$root/bin/*.php") ?: []) as $file) {
+            clearstatcache(true, $file);
+            $parts[] = $file . ':' . @filesize($file) . ':' . @filemtime($file);
+        }
+        return sha1(implode("\n", $parts));
     }
 
     /**
@@ -92,6 +119,9 @@ final class Worker
         }
 
         $args = $this->berta->calculationArgs($job, $jobDir, $this->paths->cache());
+        // What was run, at the top of the log: whether the filters (-F) and options went in can always be seen.
+        file_put_contents($jobDir . '/log.txt', (new \DateTimeImmutable())->format('Y-m-d H:i:s.v') . ' berta-web> '
+            . implode(' ', array_map('escapeshellarg', $args)) . "\n", FILE_APPEND);
         $process = proc_open($args, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'],
             2 => ['file', $jobDir . '/log.txt', 'a']], $pipes, $jobDir);
         if (!is_resource($process)) {

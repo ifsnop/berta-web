@@ -56,6 +56,9 @@ check([] === array_filter(array_column($sb['kmz'], 'path'), fn ($p) => str_start
 preg_match_all('/job (\S+): started/', (string) file_get_contents($log), $m);
 eq([$a, $b], $m[1], 'two jobs run in queue order');
 eq([], $queue->runningIds(), 'no running markers left');
+check(str_contains(strtok((string) file_get_contents($app->paths->job($a) . '/log.txt'), "\n"), " berta-web> 'setsid' "),
+    'log.txt starts with the BERTA command');
+eq(BertaWeb\Worker::codeVersion(), BertaWeb\Worker::codeVersion(), 'the code version is stable while nothing changes');
 
 // 2. Cancel a long job (10 sensors, 0-400, empty cache) while it runs.
 $worker = startWorker($log);

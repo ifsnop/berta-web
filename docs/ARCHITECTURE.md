@@ -161,7 +161,13 @@ reused.
    calculate again anyway, delete the job first.
 2. The worker takes the oldest marker, moves it to `running/` and starts BERTA with `proc_open` and an **array** of
    arguments (no shell), in its own process group, with the job directory as the current directory and the
-   default `BERTA_JIT`.
+   default `BERTA_JIT`. `log.txt` starts with that command (`berta-web> …`), so the log shows whether `-F` and the
+   options went in.
+   **The worker restarts itself when berta-web's code changes** (2026-12-21): PHP keeps the code a process started
+   with, and a worker left running after an update built BERTA's command the old way: filters chosen in the
+   interface (new code) were silently left out of the calculation. Between jobs, `Worker::codeVersion()` (names,
+   sizes and dates of `lib/*.php` and `bin/*.php`) is compared with the one at start; if it changed, the worker
+   `pcntl_exec`s itself, same PID and arguments. A running job is never interrupted by this.
 3. It reads the `BERTA-TRABAJANDO <fl> [<sensor>]`, `BERTA-MULTI <fl> <step> <steps>` and
    `BERTA-NIVEL-TERMINADO <fl>` markers from stdout and rewrites
    `status.json` at most once per second. **The log text is not parsed**: it can change.

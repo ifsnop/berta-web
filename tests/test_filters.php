@@ -138,6 +138,16 @@ eq($plain, $once()['id'], 'without the filter: the job without filters, not the 
 file_put_contents("$rbk/paracuellos1.filter-sur", $sur);
 check(!$once(['paracuellos1' => 'paracuellos1.filter-sur'])['reused'], 'the same filter with other content: another job');
 
+// The worker runs a job with its filters: -F in the command at the top of the log, and BERTA applying them.
+$worker = startPhp('bin/berta-worker.php', ['--until-empty']);
+waitFor(fn () => !proc_get_status($worker)['running'], 120);
+proc_close($worker);
+eq(Queue::FINISHED, $queue->status($id)['state'], 'the filtered job finished');
+$log = (string) file_get_contents($app->paths->job($id) . '/log.txt');
+check(str_contains(strtok($log, "\n"), "'-F' 'paracuellos1.filter-sur paracuellos1-psr.filter'"), 'the log shows -F with both filters');
+check(str_contains($log, 'paracuellos1.filter-sur') && substr_count($log, 'I> Filtro de') >= 2, "BERTA's log names each filter it applied");
+check(!str_contains((string) file_get_contents($app->paths->job($plain) . '/log.txt'), "'-F'"), 'no filters: no -F in the log');
+
 // Saved selections keep each sensor's filter; the ZIP name needs the filters to match.
 $selections = $app->selections;
 $s = $selections->create('con filtro', ['paracuellos1', 'barajas'], ['paracuellos1' => 'paracuellos1.filter-sur']);
