@@ -302,6 +302,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
 - Edit a sensor's cone of silence, type and usage in a project, besides its range (✎; `Projects::editSensor()`,
   `tests/test_edit_sensor.php`); ticked sensors first in the table; and the map no longer names the sensors the filters
   hide when they share a position with one that shows (owner's requests, 2026-12-21).
+- The sensor map is framed on the ticked sensors and their range circles when it comes into view (owner's request,
+  2026-12-21).
 
 ## Conventions
 

@@ -82,7 +82,27 @@ export class SensorPicker {
     for (const id of ['tab-sensores', 'sensor-tab-list']) {
       document.getElementById(id).addEventListener('shown.bs.tab', () => this.table.redraw(true));
     }
+    // The map shows, by its own tab or by coming back to the sensors: frame the ticked sensors.
+    for (const id of ['tab-sensores', 'sensor-tab-map']) {
+      document.getElementById(id).addEventListener('shown.bs.tab', () => this.fitTicked());
+    }
     this.#setUpTabs();
+  }
+
+  /**
+   * Centres the map on the ticked sensors, as close as their whole range circles allow. Without any (or with none
+   * shown) the view stays as it was. Only when the map comes into view, never while the user ticks on it.
+   */
+  fitTicked() {
+    if (!document.getElementById('map').offsetWidth) {
+      return; // hidden: it is framed when it shows
+    }
+    const boxes = [...this.selectedNames].map((n) => this.sensors.get(n)).filter((s) => s && this.#shown(s))
+      .map((s) => L.latLng(s.lat, s.lon).toBounds(2 * s.range_nm * NM));
+    if (boxes.length) {
+      this.map.invalidateSize({ pan: false }); // just shown: its size is still the hidden one's
+      this.map.fitBounds(boxes.reduce((all, b) => all.extend(b)), { padding: [20, 20], animate: false });
+    }
   }
 
   /** The tabs "Lista" and "Mapa": the last one used is opened again after a reload. */
@@ -319,7 +339,7 @@ export class SensorPicker {
   #createMap() {
     this.map = baseMap('map');
     // The Iberian Peninsula, not every sensor: the islands would make it too small. After that the view is the
-    // user's, also when the project changes.
+    // user's, also when the project changes, until the map shows again with ticked sensors (fitTicked).
     fitWhenVisible(this.map, PENINSULA);
     this.ranges = L.layerGroup().addTo(this.map);
     this.sectors = L.layerGroup().addTo(this.map); // the chosen filters of the ticked sensors

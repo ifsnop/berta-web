@@ -277,7 +277,8 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    by side the map was too small to pick sensors on): **Lista**, one table with a check box per sensor (filter, sort,
    multiple selection), and **Mapa**, with each sensor's position and range circle (ticked ones in red). The tab used
    last is kept in `localStorage`. Sensors can also be ticked from the map, which opens on the Iberian Peninsula (owner's request, 2026-12-20; the islands are a zoom
-   away) and then keeps the user's view. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
+   away) and then keeps the user's view. Each time the map comes into view with ticked sensors, it is centred on them
+   with room for all their range circles (`fitTicked()`; owner's request, 2026-12-21); ticking on the map moves nothing. From here the range is changed, sensors are renamed or reset, and screenings are uploaded.
    Project sensors are told apart from SASSC ones (an "Origen" column: SASSC, modificado, subido). The range
    and the cone are edited in the table with a double click (a single click ticks the row), and the texts say that the
    cone's angle is measured from the vertical (owner's request, 2026-12-21); ✎ opens a dialog with the range, the cone,

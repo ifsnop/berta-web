@@ -53,6 +53,7 @@ async function start() {
   await Promise.all([bar.load(), selections.load()]);
   await showSensors();
   selections.restore();
+  picker.fitTicked(); // the page may open on the map, before its sensors were ticked
   // Others may change the projects and selections meanwhile: read them again when the page comes back into view.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
