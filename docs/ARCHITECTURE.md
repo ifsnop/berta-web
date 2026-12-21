@@ -312,6 +312,8 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    turns malformed is unticked with a message. The map popup names the chosen filter, and the map draws the
    sectors of each ticked sensor's filter (owner's request, 2026-12-20) as grey hatched shapes with their levels in a
    tooltip; the range is drawn as distance on the ground, though BERTA's is slant, so the shape is a guide.
+   The sectors are drawn under the sensors, which would otherwise not get the mouse. An "Alcances y filtros" check box on
+   the map hides the range circles and the sectors (kept in `localStorage`; owner's request, 2026-12-22).
 3. **Chosen sensors and saved selections** ("Sensores y cálculo" tab, right): the ticked sensors as chips, each with
    an × that unticks it. They can be saved as a **named selection** ("drna centro" = paracuellos1, paracuellos2,
    alcolea, barajas, madrid). Selections are global, not per project: each project ticks the sensors of it that it

@@ -26,6 +26,7 @@ const NM = 1852; // metres
 const PENINSULA = [[35.9, -9.6], [43.9, 3.4]]; // what the map shows at first: south-west and north-east corners
 const FILTER_KEY = 'berta-web.sensor-filters';
 const TAB_KEY = 'berta-web.sensor-tab';
+const AREAS_KEY = 'berta-web.map-areas'; // 'off': the map without range circles and filter sectors
 
 /** What a sensor's type and usage may be changed to: Projects::TYPES and USAGES (lib/Projects.php). */
 const TYPES = [
@@ -344,6 +345,38 @@ export class SensorPicker {
     this.ranges = L.layerGroup().addTo(this.map);
     this.sectors = L.layerGroup().addTo(this.map); // the chosen filters of the ticked sensors
     this.markerLayer = L.layerGroup().addTo(this.map);
+    this.#addAreasSwitch();
+  }
+
+  /** A check box on the map that hides the range circles and the filter sectors, leaving only the sensors. */
+  #addAreasSwitch() {
+    const control = L.control({ position: 'topright' });
+    control.onAdd = () => {
+      const label = document.createElement('label');
+      label.className = 'leaflet-bar map-switch';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.id = 'map-areas';
+      box.className = 'form-check-input mt-0';
+      box.autocomplete = 'off';
+      box.checked = localStorage.getItem(AREAS_KEY) !== 'off';
+      const apply = () => {
+        for (const layer of [this.ranges, this.sectors]) {
+          box.checked ? layer.addTo(this.map) : layer.remove();
+        }
+        this.#drawTicked(); // drawn again, so the sectors go under the sensors
+      };
+      box.addEventListener('change', () => {
+        localStorage.setItem(AREAS_KEY, box.checked ? 'on' : 'off');
+        apply();
+      });
+      label.append(box, 'Alcances y filtros');
+      label.title = 'Muestra u oculta los círculos de alcance y los sectores de los filtros de los sensores marcados';
+      L.DomEvent.disableClickPropagation(label);
+      apply();
+      return label;
+    };
+    control.addTo(this.map);
   }
 
   #canEditRange(s) {
@@ -814,7 +847,8 @@ export class SensorPicker {
   /**
    * The sectors a ticked sensor's filter removes, as grey hatched shapes: from rho_ini to rho_fin (drawn as distance
    * on the ground, though BERTA measures it slant: the shape is a guide, a little short of the real one up high) and
-   * from theta_ini clockwise to theta_fin. The flight levels are in the tooltip.
+   * from theta_ini clockwise to theta_fin. The flight levels are in the tooltip. They go under the sensors: the map is
+   * one canvas, where the shape on top takes the mouse, and a sensor below could not be ticked or show its name.
    */
   #drawSectors(selected) {
     this.sectors.clearLayers();
@@ -826,7 +860,8 @@ export class SensorPicker {
         if (shape) {
           L.polygon(shape, { color: '#343a40', weight: 1, dashArray: '4 3', fillColor: '#495057', fillOpacity: 0.3 })
             .bindTooltip(`${name}, filtro ${filterLabel(name, filter.name)}: se quita ${sectorText(sector)}`, { sticky: true })
-            .addTo(this.sectors);
+            .addTo(this.sectors)
+            .bringToBack();
         }
       }
     }

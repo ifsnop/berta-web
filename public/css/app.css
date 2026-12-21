@@ -133,3 +133,6 @@
 #sensor-filters .btn.active:hover { background-color: var(--bs-gray-900); }
 #sensor-filters .btn.filter-hide { background-color: var(--bs-danger); border-color: var(--bs-danger); }
 #sensor-filters .btn.filter-hide:hover { background-color: #a52834; border-color: #a52834; }
+
+/* The check box on the sensor map that hides the range circles and filter sectors. */
+.map-switch { display: flex; align-items: center; gap: .4rem; padding: .3rem .5rem; font-size: .8rem; background: #fff; cursor: pointer; }

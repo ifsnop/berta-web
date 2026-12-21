@@ -304,6 +304,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   hide when they share a position with one that shows (owner's requests, 2026-12-21).
 - The sensor map is framed on the ticked sensors and their range circles when it comes into view (owner's request,
   2026-12-21).
+- Sensors under a filter's sector can be ticked and show their name, and a check box on the map hides the range circles
+  and the sectors (owner's request, 2026-12-22).
 
 ## Conventions
 
