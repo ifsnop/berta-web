@@ -71,7 +71,7 @@ class FilterDialog {
 
   #intro() {
     const box = el('div', 'small text-body-secondary mb-3');
-    box.append(el('p', 'mb-1', 'Un filtro quita sectores de la cobertura de este sensor: una distancia oblicua (NM), unos '
+    box.append(el('p', 'mb-1', 'Un filtro quita sectores de la cobertura de este sensor: unas distancias sobre el suelo (NM), unos '
       + 'acimuts (grados desde el norte geográfico, en sentido horario) y unos niveles de vuelo. En cada cálculo se usa como '
       + 'mucho un filtro por sensor.'));
     if (this.sensor.origin === 'sassc') {
@@ -185,7 +185,7 @@ class FilterDialog {
     problem.setAttribute('aria-live', 'polite');
 
     this.body.append(nameBox, notes, table, button('Añadir sector', 'outline-primary btn-sm', () => addRow()),
-      el('div', 'form-text', 'rho: distancia oblicua desde la antena, en NM. theta: grados desde el norte geográfico, en sentido '
+      el('div', 'form-text', 'rho: distancia sobre el suelo desde el radar, en NM. theta: grados desde el norte geográfico, en sentido '
         + 'horario; si theta inicial es mayor que la final, el sector pasa por el norte (0 y 360 es el círculo completo). FL: '
         + 'ambos incluidos. Lo que queda dentro de un sector se quita de la cobertura.'), problem);
 

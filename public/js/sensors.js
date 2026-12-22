@@ -845,10 +845,10 @@ export class SensorPicker {
   }
 
   /**
-   * The sectors a ticked sensor's filter removes, as grey hatched shapes: from rho_ini to rho_fin (drawn as distance
-   * on the ground, though BERTA measures it slant: the shape is a guide, a little short of the real one up high) and
-   * from theta_ini clockwise to theta_fin. The flight levels are in the tooltip. They go under the sensors: the map is
-   * one canvas, where the shape on top takes the mouse, and a sensor below could not be ticked or show its name.
+   * The sectors a ticked sensor's filter removes, as grey hatched shapes: from rho_ini to rho_fin (distance on
+   * the ground, the same at every level) and from theta_ini clockwise to theta_fin. The flight levels are in the
+   * tooltip. They go under the sensors: the map is one canvas, where the shape on top takes the mouse, and a sensor
+   * below could not be ticked or show its name.
    */
   #drawSectors(selected) {
     this.sectors.clearLayers();

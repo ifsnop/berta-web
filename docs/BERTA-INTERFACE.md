@@ -2,7 +2,7 @@
 
 berta-web does not import BERTA's code: it runs it as a program (`php berta/main.php …`) with `proc_open` and an
 **array** of arguments (never a string for the shell). This document is the contract between the two. Everything in
-it exists in BERTA since commit `7d60f93` (PR #11 and #12, see §7).
+it exists in BERTA since commit `02d864d` (PR #13, see §7).
 
 ## 1. BERTA inside the project
 
@@ -92,8 +92,8 @@ stdout, sorted by name:
   that sensor name, sorted by name. Each is `{nombre, error, sectores}`: `nombre` the file name, `error` null or the
   reason it cannot be used (`línea N: …`, with `sectores: []`). A filter file is `<sensor>.filter` or
   `<sensor>.filter-<label>`, label `[A-Za-z0-9_-]+`, one sector per line `rho_ini, rho_fin, theta_ini, theta_fin,
-  fl_ini, fl_fin` (slant NM; degrees from true north, clockwise, wrapping through north when `theta_ini > theta_fin`;
-  FL both included), `#` starting a comment (BERTA's `docs/filters.md`). The primary `x-psr` has its own filters
+  fl_ini, fl_fin` (NM on the ground from the radar, unlike the radar's range, which is slant; degrees from true north,
+  clockwise, wrapping through north when `theta_ini > theta_fin`; FL both included), `#` starting a comment (BERTA's `docs/filters.md`). The primary `x-psr` has its own filters
   (`x-psr.filter…`), even though it comes from `x.rdb`.
 - **To check a filter before saving it**, berta-web lists a temporary directory holding a link to the `.rdb` and the
   filter, and reads that filter's `error` (`Projects::checkFilter`).
@@ -266,7 +266,9 @@ Since `a5c5cc7` (PR #8): `--no-legend` (check W14). Since `a8d987e` (PR #9 and #
 `-l --json` and `-F` (checks W15, W16).
 Since `7d60f93` (PR #11 and #12): `--level-first` (check W17), and an option with a value given twice stops the run
 with an error (check O10; unknown options were already errors): berta-web never repeats one (`tests/test_queue.php`).
-Last review of the contract: `7d60f93` (2026-12-21), checked by running BERTA. Quick check:
+Since `02d864d` (PR #13): a filter's `rho` is ground distance, not slant range (check W16). Jobs calculated with a
+filter before it are not reused, since the job's fingerprint includes BERTA's code.
+Last review of the contract: `02d864d` (2026-12-22), checked by running BERTA. Quick check:
 
 ```
 php berta/main.php -h | grep -- --mono-layout

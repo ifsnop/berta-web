@@ -105,7 +105,7 @@ uses the primary range but the secondary cone). `radarType` and `usage` are shar
 `project.json` stores each sensor's origin (`sassc` with the original range, or `uploaded`) to show it in the table.
 
 **Filters.** A sensor may have coverage filters: files next to its `.rdb`, `<sensor>.filter` or
-`<sensor>.filter-<label>`, each a list of sectors (slant range, azimuth, flight levels) removed from its coverage.
+`<sensor>.filter-<label>`, each a list of sectors (ground range, azimuth, flight levels) removed from its coverage.
 The secondary and the primary have separate filters (`x.filter…`, `x-psr.filter…`). A calculation uses at most one
 per sensor, chosen in the sensor table ("Sin filtro" by default).
 
@@ -311,7 +311,7 @@ address (`#sensores`, `#selecciones`, `#trabajos`).
    copies it into the project. A sensor and its filter are one choice: a ticked sensor whose filter disappears or
    turns malformed is unticked with a message. The map popup names the chosen filter, and the map draws the
    sectors of each ticked sensor's filter (owner's request, 2026-12-20) as grey hatched shapes with their levels in a
-   tooltip; the range is drawn as distance on the ground, though BERTA's is slant, so the shape is a guide.
+   tooltip.
    The sectors are drawn under the sensors, which would otherwise not get the mouse. An "Alcances y filtros" check box on
    the map hides the range circles and the sectors (kept in `localStorage`; owner's request, 2026-12-22).
 3. **Chosen sensors and saved selections** ("Sensores y cálculo" tab, right): the ticked sensors as chips, each with
@@ -420,7 +420,11 @@ PR #10), with checks W15 and W16. Nothing is pending.
 
 | # | Change | Reason |
 |---|---|---|
-| O | Coverage filters: `<sensor>.filter[-<label>]` next to the `.rdb`, listed per sensor in `-l --json` (`filtros`, a malformed one with its error), and `-F` to calculate with them. | Removing sectors of a radar's coverage (slant range, azimuth, levels) the owner does not want counted. |
+| O | Coverage filters: `<sensor>.filter[-<label>]` next to the `.rdb`, listed per sensor in `-l --json` (`filtros`, a malformed one with its error), and `-F` to calculate with them. | Removing sectors of a radar's coverage (ground range, azimuth, levels) the owner does not want counted. |
+
+Since `02d864d` (PR #13; owner's decision, 2026-12-22) a filter's `rho` is a distance on the ground from the radar, the
+same at every level; before, it was slant range from the antenna, and filters cut closer to the radar than they said.
+Filter files, options and JSON did not change. The radar's own range stays slant.
 
 ### 8.6 Done for berta-web, sixth round
 

@@ -306,6 +306,8 @@ sensor's own `x-psr.rdb` wins over the primary of `x.rdb` (checks W7–W10). The
   2026-12-21).
 - Sensors under a filter's sector can be ticked and show their name, and a check box on the map hides the range circles
   and the sectors (owner's request, 2026-12-22).
+- The distances of the filters are on the ground, not slant (owner's decision, 2026-12-22; BERTA `02d864d`): only texts
+  here, and a check in `test_berta_contract` that measures them in the KMZ.
 
 ## Conventions
 

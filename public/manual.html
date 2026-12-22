@@ -220,8 +220,7 @@
             «con errores» no se puede elegir; pasa el ratón por encima para ver el motivo. El secundario y el primario de un
             radar (<code>radar_a</code> y <code>radar_a-psr</code>) tienen filtros distintos.</p>
           <p>En el mapa, los sectores que quita el filtro de cada sensor marcado se ven en gris, con borde discontinuo; al
-            pasar el ratón por encima se ven sus distancias, acimuts y niveles. El dibujo es orientativo: BERTA mide la
-            distancia oblicua, desde la antena, y el mapa la dibuja sobre el suelo.</p>
+            pasar el ratón por encima se ven sus distancias, acimuts y niveles.</p>
           <p>Para ver solo los sensores, sin círculos de alcance ni sectores, desactiva «Alcances y filtros» en la esquina del
             mapa. Solo cambia el dibujo: el cálculo usa los mismos alcances y filtros.</p>
           <h3>Crear, cambiar o borrar filtros</h3>
@@ -229,7 +228,8 @@
             abre la lista de filtros del sensor, con «Nuevo filtro», «Editar» y «Borrar». Cada filtro tiene un nombre
             (letras sin tilde, cifras, guion y guion bajo; vacío es el filtro «principal») y una lista de sectores:</p>
           <ul>
-            <li><strong>rho inicial y final</strong>: distancia oblicua desde la antena, en millas náuticas.</li>
+            <li><strong>rho inicial y final</strong>: distancia sobre el suelo desde el radar, en millas náuticas. Es la misma a
+              todos los niveles de vuelo.</li>
             <li><strong>theta inicial y final</strong>: acimut en grados desde el norte geográfico, en sentido horario. Si la
               inicial es mayor que la final, el sector pasa por el norte (de 330 a 30, por ejemplo); de 0 a 360 es el círculo
               completo.</li>

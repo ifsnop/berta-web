@@ -153,6 +153,19 @@ check(0 === $code && str_contains($mono, 'barajas.filter-este'), '-F: exit 0, th
 $unfiltered = $kml("$work/c-level/output/MONO/100/barajas-FL100.kmz");
 check(strlen($mono) < strlen($unfiltered) && !str_contains($unfiltered, '.filter'), 'the filtered coverage is smaller');
 
+// filters.md §1: rho is distance on the ground, also high up (as slant range, 26 NM would cut at 25.2 at FL400).
+file_put_contents("$work/f/input/radar_data.rbk/barajas.filter-cerca", "0, 26, 0, 360, 0, 400\n");
+[$code] = $run(array_merge($filtered, ['steps' => ['min' => 400, 'max' => 400, 'step' => 1], 'filters' => ['barajas' => 'barajas.filter-cerca']]));
+$b = array_column($berta->listSensors("$work/f/input"), null, 'nombre')['barajas'];
+preg_match_all('/(-?\d+\.\d+),(-?\d+\.\d+)(?:,|\s|<)/', $kml("$work/f/output/MONO/400/barajas-FL400.kmz"), $points, PREG_SET_ORDER);
+$near = INF;
+foreach ($points as [, $lon, $lat]) {
+    [$lon, $lat] = [(float) $lon, (float) $lat];
+    $h = sin(deg2rad($lat - $b['lat']) / 2) ** 2 + cos(deg2rad($lat)) * cos(deg2rad($b['lat'])) * sin(deg2rad($lon - $b['lon']) / 2) ** 2;
+    $near = min($near, 2 * 6371.0088 * asin(sqrt($h)) / 1.852);
+}
+check(0 === $code && abs($near - 26) < 0.15, sprintf('a filter up to 26 NM leaves nothing nearer on the ground at FL400: %.2f NM', $near));
+
 // §4: SIGTERM to the group stops BERTA and its -j processes; exit 255.
 mkdir("$work/long/input/radar_data.rbk", 0777, true);
 foreach (glob("$rbk/*.rdb") as $rdb) {
